@@ -1,0 +1,40 @@
+[工作区路径与内部目录清单已省略]
+$ git status --short --branch
+fatal: not a git repository (or any of the parent directories): .git
+[exit 128]
+$ git --version
+git version 2.56.1
+[exit 0]
+$ python --version
+Python 3.12.14
+[exit 0]
+$ python -m pytest --version
+python: No module named pytest
+[exit 1]
+$ node --version
+v24.22.3
+[exit 0]
+$ nvidia-smi -L
+/bin/bash: line 1: nvidia-smi: command not found
+[exit 127]
+$ ls /dev/nvidia*
+ls: cannot access '/dev/nvidia*': No such file or directory
+[exit 2]
+$ ffprobe -version | head -1
+ffprobe version 7.1.5-0+deb13u1 Copyright (c) 2007-2026 the FFmpeg developers
+[exit 0]
+$ python - <<'PY'
+import os, importlib.metadata as m
+for name in 'pytest pydantic numpy scipy shapely matplotlib ultralytics torch'.split():
+    try: print(name, m.version(name))
+    except m.PackageNotFoundError: print(name, 'absent')
+PY
+pytest absent
+pydantic 2.13.4
+numpy 2.3.5
+scipy 1.17.0
+shapely absent
+matplotlib 3.10.8
+ultralytics absent
+torch absent
+[exit 0]

@@ -1,0 +1,58 @@
+$ python -m venv .venv && .venv/bin/python -m pip install -q --disable-pip-version-check -r requirements-test.txt
+[exit 0]
+$ .venv/bin/python -m pip freeze
+iniconfig==2.3.1
+packaging==26.4
+pluggy==1.7.0
+Pygments==2.21.0
+pytest==8.4.2
+[exit 0]
+$ .venv/bin/python inventory.py
+{
+  "python": "3.12.14",
+  "tools_on_path": {
+    "node": true,
+    "ffprobe": true,
+    "nvidia-smi": false
+  },
+  "unverified_candidate_files": {
+    "real": {
+      "video": "missing",
+      "frames": "missing",
+      "labels": "missing",
+      "subtitles": "missing",
+      "flight": "missing",
+      "scale": "missing",
+      "tracks": "missing",
+      "traffic": "missing",
+      "weights": "missing"
+    },
+    "synthetic": {
+      "video": "missing",
+      "frames": "missing",
+      "labels": "missing",
+      "subtitles": "missing",
+      "flight": "missing",
+      "scale": "missing",
+      "tracks": "missing",
+      "traffic": "missing",
+      "weights": "missing"
+    },
+    "unknown": {
+      "video": "missing",
+      "frames": "missing",
+      "labels": "missing",
+      "subtitles": "missing",
+      "flight": "missing",
+      "scale": "missing",
+      "tracks": "missing",
+      "traffic": "missing",
+      "weights": "missing"
+    }
+  }
+}
+[exit 0]
+$ .venv/bin/python -m pytest -q -ra
+...                                                                      [100%]
+3 passed in 0.12s
+[exit 0]
