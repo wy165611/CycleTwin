@@ -123,3 +123,34 @@ def test_mid_export_failure_leaves_no_partial_output(monkeypatch, tmp_path, clip
         with pytest.raises(ValueError, match="decoder failed"):
             inspection.export(video, info, out)
     assert list(tmp_path.iterdir()) == [clip]
+
+
+@pytest.mark.parametrize("stream,container,expected", [
+    ({"duration": "1.5"}, {"duration": "2"}, (1.5, "stream")),
+    ({"duration": "N/A"}, {"duration": "2"}, (2.0, "container")),
+    ({}, {"duration": 3}, (3.0, "container")),
+    ({"duration": None}, {"duration": "N/A"}, (None, None)),
+    ({"duration": "N/A"}, {}, (None, None)),
+    ({}, {}, (None, None)),
+])
+def test_duration_fallback(stream, container, expected):
+    assert inspection.duration(stream, container) == expected
+
+
+@pytest.mark.parametrize("bad", ["NaN", "inf", 0, "-1", "bad", "", True])
+def test_bad_duration_is_not_missing(bad):
+    with pytest.raises(ValueError, match="invalid stream duration"):
+        inspection.duration({"duration": bad}, {"duration": "2"})
+    with pytest.raises(ValueError, match="invalid container duration"):
+        inspection.duration({}, {"duration": bad})
+
+
+def test_input_symlink_and_fifo_rejected(tmp_path, clip):
+    link = tmp_path / "linked.mp4"
+    link.symlink_to(clip)
+    cli(link, "--probe-only", error=b"local file operation failed")
+    fifo = tmp_path / "pipe.mp4"
+    os.mkfifo(fifo)
+    result = subprocess.run([sys.executable, ENTRY, "--input", fifo, "--source",
+                             "synthetic", "--probe-only"], capture_output=True, timeout=5)
+    assert result.returncode == 2 and b"regular file" in result.stderr

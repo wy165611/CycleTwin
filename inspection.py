@@ -31,6 +31,25 @@ def media(tool, args, video, cwd=None):
     return result.stdout
 
 
+def duration(stream, container):
+    for source, record in (("stream", stream), ("container", container)):
+        raw = record.get("duration")
+        if raw is None or raw == "N/A":
+            continue
+        try:
+            seconds = float(raw)
+        except (ValueError, TypeError, OverflowError):
+            raise ValueError(f"invalid {source} duration") from None
+        if isinstance(raw, bool) or not math.isfinite(seconds) or seconds <= 0:
+            raise ValueError(f"invalid {source} duration")
+        return seconds, source
+    return None, None
+
+
+def open_input(path, flags):
+    return os.open(path, flags | os.O_NOFOLLOW | os.O_NONBLOCK)
+
+
 def inspect(video, source):
     digest = hashlib.file_digest(video, "sha256").hexdigest()
     fields = "index,width,height,avg_frame_rate,r_frame_rate,duration"
@@ -43,17 +62,13 @@ def inspect(video, source):
     stream = data["streams"][0]
     if not stream.get("width") or not stream.get("height"):
         raise ValueError("video dimensions unavailable")
-    duration = stream.get("duration") or data.get("format", {}).get("duration")
-    seconds = float(duration) if duration else None
-    if seconds is not None and (not math.isfinite(seconds) or seconds <= 0):
-        raise ValueError("invalid video duration")
+    seconds, origin = duration(stream, data.get("format", {}))
     return dict(schema_version="0.1", purpose="inspection_only", source=source,
                 video_sha256=digest, stream_index=stream["index"],
                 width_px=stream["width"], height_px=stream["height"],
                 avg_frame_rate=stream.get("avg_frame_rate"),
                 r_frame_rate=stream.get("r_frame_rate"), duration_s=seconds,
-                duration_source=("stream" if stream.get("duration") else "container")
-                if duration else None)
+                duration_source=origin)
 
 
 def publish(stage, target):
@@ -108,9 +123,11 @@ def main():
     mode.add_argument("--output", type=Path, help="new directory with an existing parent")
     args = parser.parse_args()
     try:
-        if args.input.suffix.lower() != ".mp4" or not stat.S_ISREG(args.input.lstat().st_mode):
-            raise ValueError("expected a local regular MP4, not a link")
-        with args.input.open("rb", buffering=0) as video:
+        if args.input.suffix.lower() != ".mp4":
+            raise ValueError("expected a local MP4")
+        with open(args.input, "rb", buffering=0, opener=open_input) as video:
+            if not stat.S_ISREG(os.fstat(video.fileno()).st_mode):
+                raise ValueError("expected a regular file")
             result = inspect(video, args.source)
             if args.output is not None:
                 result = export(video, result, args.output)
