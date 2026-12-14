@@ -1,0 +1,62 @@
+{
+  "schema_version": "0.1",
+  "scenario_id": "synthetic-curb",
+  "stations_m": [
+    0,
+    3,
+    6
+  ],
+  "road": {
+    "schema_version": "0.1",
+    "road_id": "synthetic-road",
+    "frame_id": "synthetic-frame",
+    "axes": "s_forward_d_to_curb",
+    "source": "synthetic",
+    "source_id": "synthetic-curb",
+    "scale": {
+      "grade": "B",
+      "unit": "m",
+      "calibration_id": "synthetic-map",
+      "basis": "synthetic planar coordinates only",
+      "error_bound_m": 0.1
+    },
+    "length": 6,
+    "width": 2.5
+  },
+  "distresses": [
+    {
+      "schema_version": "0.1",
+      "road_id": "synthetic-road",
+      "frame_id": "synthetic-frame",
+      "axes": "s_forward_d_to_curb",
+      "source": "synthetic",
+      "source_id": "synthetic-curb",
+      "scale": {
+        "grade": "B",
+        "unit": "m",
+        "calibration_id": "synthetic-map",
+        "basis": "synthetic planar coordinates only",
+        "error_bound_m": 0.1
+      },
+      "distress_id": "synthetic-curb-1",
+      "contour": [
+        [
+          2,
+          1.8
+        ],
+        [
+          4,
+          1.8
+        ],
+        [
+          4,
+          2.5
+        ],
+        [
+          2,
+          2.5
+        ]
+      ]
+    }
+  ]
+}
