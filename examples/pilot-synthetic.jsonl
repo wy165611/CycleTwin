@@ -1,0 +1,5 @@
+{"source":"synthetic","upstream_free":"yes","offset_m":-0.25,"crossing":"yes","response":"riding","upstream":{"method":"frames","speeds_mps":[3,4,7]},"min_speed_mps":3.4}
+{"source":"synthetic","upstream_free":"yes","offset_m":0,"crossing":"no","response":"riding","upstream":{"method":"gates","distance_m":8,"elapsed_s":2},"min_speed_mps":4.2}
+{"source":"synthetic","upstream_free":"yes","offset_m":null,"crossing":"unknown","response":"distress_stop","upstream":null,"min_speed_mps":null}
+{"source":"synthetic","upstream_free":"yes","offset_m":0.1,"crossing":"no","response":"distress_push","upstream":null,"min_speed_mps":null}
+{"source":"synthetic","upstream_free":"no","offset_m":0.4,"crossing":"yes","response":"unknown","upstream":null,"min_speed_mps":null}
