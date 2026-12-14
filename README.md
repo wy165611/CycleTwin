@@ -27,6 +27,10 @@ python -m venv .venv
 
 [巡检 CLI 使用说明](docs/inspection.md)提供单个 MP4 的只读盘点和 2 FPS 抽帧命令。需要 Linux、ffprobe 和 ffmpeg。仅用临时合成视频验证，未测试 DJI 实拍素材。输出不用于运动学分析。
 
+## P0 人工矩形框标注检查
+
+[只读 YOLO 检查入口](docs/label-audit.md)按镜像相对路径配对图像与标签。运行前须提供实际类别数量，程序不会猜测类别、修改文件或拆分数据集。
+
 ## G0 状态 · 待审核
 
 | 维度 | 可复核证据 | 尚待确认 |
