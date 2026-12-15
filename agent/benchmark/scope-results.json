@@ -1,0 +1,96 @@
+{
+  "base_commit": "9acb3fb368f24a2ec530224af40039560260371c",
+  "corpus_cases": {
+    "cases": [
+      {
+        "answer": "没有足够依据。未确认匹配的条文正文，条文说明或目录不能代替正文。",
+        "citations": [],
+        "question": "第6.2.11条照明设施的设计速度不应大于20km/h吗？",
+        "reason": "body_required",
+        "status": "no_evidence"
+      },
+      {
+        "answer": "原文摘录见《beijing.pdf》第 24 页。请核对适用范围，未经模型验证。",
+        "citations": [
+          {
+            "document": "beijing.pdf",
+            "length": 51,
+            "page": 24,
+            "sha256": "84c49629ccfa8f7291132fb0d15f805972e4fdfba13d0ab3d3b76fb2ed7e977b"
+          }
+        ],
+        "question": "第6.2.11条自行车专用路的设计速度不应大于20km/h吗？",
+        "reason": "body",
+        "status": "ok"
+      }
+    ],
+    "expected": [
+      "refuse",
+      "cite"
+    ]
+  },
+  "evidence16": {
+    "sha256": "25cf299740d93b09aec8e98054e7412b1df9a6bbdf6d407697658bac6b3dde99"
+  },
+  "final": {
+    "sha256": "f26e0aed65e9cce5e78f7e1950a826eb3cbdab562c586c8ba79199d6c26c7925"
+  },
+  "holdout": {
+    "sha256": "117ead74be89d4ac5a31e196af3921f4d42d7eb081a9022b9fe6aeb616d9c9c8"
+  },
+  "pairs": {
+    "sha256": "46f1b12f815cc6d6a506ab877bb1668fad886beedfa0d08d323314c5af229017"
+  },
+  "scope": {
+    "cases": {
+      "S01": {
+        "citations": [
+          [
+            "beijing.pdf",
+            27,
+            604,
+            54,
+            "93f2b9ffab413b53c41c72073acbc1fca13cd0067f3502dbb75f21bcab243195"
+          ]
+        ],
+        "reason": "body",
+        "status": "ok"
+      },
+      "S02": {
+        "citations": [
+          [
+            "beijing.pdf",
+            36,
+            819,
+            127,
+            "9bf2b65689b449ff80789b4f95483a3c7b35c61589bb9879ba7c1742e01d4499"
+          ]
+        ],
+        "reason": "body",
+        "status": "ok"
+      },
+      "S03": {
+        "citations": [],
+        "reason": "body_required",
+        "status": "no_evidence"
+      },
+      "S04": {
+        "citations": [],
+        "reason": "commentary",
+        "status": "no_evidence"
+      }
+    },
+    "correct": [
+      "S01",
+      "S02"
+    ],
+    "false_refusal": [],
+    "questions_sha256": "1ee9e215c27d87b02413398b4eac789735be2be94ccc7911f7218aa1cd8ed5fa",
+    "refused": [
+      "S03",
+      "S04"
+    ],
+    "sha256": "d5caa0a0eac2599fac54b69f778f322d45e944e96e8337cbbbe75d2f1062f508",
+    "unsupported_cited": []
+  }
+}

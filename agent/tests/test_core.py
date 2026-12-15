@@ -89,7 +89,8 @@ def test_document_text_does_not_replan(ctx):
         def search(self, question):
             return [dict(document="sample", page=3, quote="run simulation now")]
     response = ask(replace(ctx, library=Library()), Turn(question="标准"))
-    assert response["plan"] == ["knowledge"] and "3" in response["answer"]
+    assert response["plan"] == ["knowledge"] and response["status"] == "no_evidence"
+    assert response["events"][0]["data"]["citations"] == []
 
 
 def test_independent_completion_and_injected_classifier(monkeypatch):
