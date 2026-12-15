@@ -70,7 +70,7 @@ PYTHONPATH="$PWD" "$py" agent/benchmark/gate.py "$corpus" > "$work/dense-after.j
 - 原有三组 19 道正例继续全部引用，20 道负例继续无引用；加上末轮 3 道正例和 3 道负例，共 22 道正例、23 道负例，0 误引。三组原有题集的输出与上一轮逐字节一致。
 - 连接词换对象反例“第6.2.11条照明设施的设计速度不应大于20km/h吗？”返回 no_evidence、空引用；正对照“第6.2.11条自行车专用路的设计速度不应大于20km/h吗？”仍引用第 24 页原文。去掉连接词无条件合并后，45 道原题（16 + 13 + 10 + 6）的输出仍与上一轮逐字节一致：22/22 正例正确引用、0/23 负例误引。
 - 连接词验证集（scope.psv）4 题：S01 第 7.2.6 条共用主语引用第 27 页，S02 第 12.2.6 条出口道对象引用第 36 页；S03 换写成进口道的 1.0m～1.5m 无引用；S04 第 5.4.4 条过街带宽度因主语跨两个逗号未重复而保守拒答，属已知错拒。
-- 全量 pytest 共 217 项。远程 Linux 用 conda-forge FFmpeg 7.1.1（含 fd 协议）运行：217 通过、0 失败。同一机器系统自带的 FFmpeg 4.4.2 未编译 fd 协议，会令 tests/test_inspection.py 4 项和 tests/test_workflow.py 2 项失败；交接提交 f2306dd 在同一机器、同一系统 FFmpeg 下也是这 6 项失败，与本改动无关。macOS 本机为 208 通过、4 失败、5 错误，来自 ffmpeg 崩溃和 Linux 专属 renameat2，改动前后一致。
+- 全量 pytest 共 217 项。远程 Linux 用 conda-forge FFmpeg 7.1.1（含 fd 协议）运行：217 通过、0 失败。本机 macOS 运行（仅用环境变量指向已有的 Homebrew x265 4.2 动态库，未安装新软件）：212 通过、5 失败；不设该变量时为 208 通过、4 失败、5 错误，原因是 Homebrew ffmpeg 的 x265 依赖悬空。5 项失败均为环境限制：4 项依赖 Linux 专属 renameat2（tests/test_inspection.py 的 test_probe_extract_and_repeat 与 test_no_replace_even_if_destination_appears_late，tests/test_workflow.py 的 test_demo 与 test_operator_paths_and_no_overwrite），1 项依赖大小写敏感文件系统（tests/test_label_audit.py::test_ambiguous_missing_orphan_and_determinism）。代码失败 0；agent 的 31 项测试全部通过。
 
 ## 两种编码器的对照
 
