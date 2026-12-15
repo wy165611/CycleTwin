@@ -76,11 +76,11 @@ sh agent/run.sh
 
 同一文件名代表一份资料，SHA-256 相同跳过，同名替换先写入新向量，再原子切换活动清单，最后删除旧向量。查询只查活动版本。不同目录同名也会替换，改名会新增，删除原文件不会同步删索引。异常中断可能留下不可查的孤立向量。编码规格、维数、分段版本与 BGE 权重目录内容摘要隔离集合，切换后需重新导入。
 
-本地 Qdrant 余弦检索最多三段。测试替身将中文单字、双字和英文数字词哈希到 4096 维，并要求存在相同双字或词，无法可靠理解同义词。BGE 适配器只取稠密向量。相似度过滤值只用于候选筛选，未校准。问答返回候选页和直接摘录，命中不代表原文支持问题中的假设。
+本地 Qdrant 余弦检索最多三段。测试替身将中文单字、双字和英文数字词哈希到 4096 维，并要求存在相同双字或词，无法可靠理解同义词。BGE 适配器只取稠密向量。相似度过滤值只用于候选筛选，未校准。问答另做[原文证据检查](benchmark/EVIDENCE.md)，证据不足不展示候选引用。
 
 采用显式状态机，固定的无环计划便于检查每一步权限与终止条件，无需引入图运行时。先按指定任务、可选 Router 或关键词分类，再生成至多四步的白名单计划，执行后按事件生成摘要。模型仅能选择意图，连接失败退回文献检索，模拟服务的非法工具提议直接拒绝。文献只作文本展示，不能改变计划。自动分类可能有误，可手动选择。
 
-服务端 agent.model.TextCompletion 协议定义 complete(CompletionRequest) → str。Compatible 接收严格的 system、prompt 文本和正整数 max_tokens，向 OpenAI-compatible Chat Completions 请求非流式文本。HTTP 或连接失败向调用方抛出 httpx 异常，响应缺少有效文本时抛出 ValueError。classify_with 可注入协议替身。运行中的助手仅将此接口用于意图分类，页面不提供通用生成入口，问答继续显示带页码的候选原文。
+服务端 agent.model.TextCompletion 协议定义 complete(CompletionRequest) → str。Compatible 接收严格的 system、prompt 文本和正整数 max_tokens，向 OpenAI-compatible Chat Completions 请求非流式文本。HTTP 或连接失败向调用方抛出 httpx 异常，响应缺少有效文本时抛出 ValueError。classify_with 可注入协议替身。运行中的助手仅将此接口用于意图分类，页面不提供通用生成入口，问答仅展示通过检查的带页码原文。
 
 同源 GET /status 提供可选 ID 与能力信息。POST /ask 要求同源 Origin 和 application/json，请求上限 8192 字节，问题 1–500 字符。示例请求如下。
 
@@ -92,7 +92,7 @@ intent 默认 auto，dataset 可省。响应含 intent、routing、plan、events
 
 | 意图 | 范围 |
 | --- | --- |
-| knowledge | 返回片段 ID、文件名、页序、偏移、原文、文件摘要和分数 |
+| knowledge | 返回文件名、页序、偏移、短原文、文件摘要及条号或片段定位信息。没有足够依据时 citations 为空 |
 | distress | 所选道路文件全量计数及前 50 条记录，不按问句过滤，不估严重度 |
 | cycling | 调用 pilot_stats.observations 和 aggregate，返回原统计及输入摘要 |
 | draft | 依次检索、查道路、统计、汇总可用证据，方括号对应事件序号。缺项见各步状态 |

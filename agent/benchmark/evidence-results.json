@@ -1,0 +1,90 @@
+{
+  "lex-before": {
+    "sha256": "3b3a2951fca601df985a08c96a5dbdcc3625561f5a7942005beab2b9347ebfc7",
+    "first_supported": ["P01", "P02", "P03", "P07", "P08"],
+    "cases": {
+      "N01": {"citations": [["beijing.pdf", 93, 0, 294, "34319c0178fd329233006f1dbbb2dce9b0f46d5471866120ec9f8cccebe8580f"], ["beijing.pdf", 17, 840, 66, "af92edc15762b353f968f84c307442f54a55f8d87ca0826ba7a2fbbbac836fc7"], ["beijing.pdf", 17, 560, 340, "bfd18c6426b3cd2735c3ddcca99fd0d6c0ec529e3d698a9eb8a7fd9545360ca2"]], "reason": null, "status": "ok"},
+      "N02": {"citations": [["beijing.pdf", 9, 1400, 340, "f76af4098f55dc185800d2f141a32e9627c64887f90509c6ad838cd100b637da"], ["beijing.pdf", 9, 5320, 151, "879fad2ef40c8d8b585b3a8632bf5f8fa3e3b7178c9c86a8e53981282a069570"], ["beijing.pdf", 64, 560, 340, "b62aabc47e249f504c7a8897665459898f79828fe35eb0ad8a0af4f32e01bcf5"]], "reason": null, "status": "ok"},
+      "N03": {"citations": [["beijing.pdf", 24, 560, 340, "94d5a1c4f5d5e3b5cdf11a97125927da6ec286451ee8e055fb1fa51766ee528d"], ["beijing.pdf", 19, 560, 340, "28106e65d4f36304071a97562df86351651ef0085fafb40ea49cd13a8f699827"], ["beijing.pdf", 26, 0, 252, "7ce53b35ed1ddf6f73c08f6c97b50d0ebaaeeb512425f4476d580377e01291df"]], "reason": null, "status": "ok"},
+      "N04": {"citations": [["beijing.pdf", 31, 0, 340, "046ce55fa5a5012dac677f30353511df8a87b9fe104c521453aa4d20bbc2aa01"], ["beijing.pdf", 9, 5320, 151, "879fad2ef40c8d8b585b3a8632bf5f8fa3e3b7178c9c86a8e53981282a069570"], ["beijing.pdf", 74, 280, 340, "6109cd795d75e95a457ff0af1dac789d60b80f22f504f9fb00149f86c275275f"]], "reason": null, "status": "ok"},
+      "N05": {"citations": [["beijing.pdf", 24, 560, 340, "94d5a1c4f5d5e3b5cdf11a97125927da6ec286451ee8e055fb1fa51766ee528d"], ["beijing.pdf", 26, 0, 252, "7ce53b35ed1ddf6f73c08f6c97b50d0ebaaeeb512425f4476d580377e01291df"], ["beijing.pdf", 19, 560, 340, "28106e65d4f36304071a97562df86351651ef0085fafb40ea49cd13a8f699827"]], "reason": null, "status": "ok"},
+      "N06": {"citations": [["beijing.pdf", 9, 5320, 151, "879fad2ef40c8d8b585b3a8632bf5f8fa3e3b7178c9c86a8e53981282a069570"], ["beijing.pdf", 9, 1400, 340, "f76af4098f55dc185800d2f141a32e9627c64887f90509c6ad838cd100b637da"], ["beijing.pdf", 24, 280, 340, "b5520d21c15d47a981fe64f1f4a7de71054c41f202c425326b3aa5b0382a813e"]], "reason": null, "status": "ok"},
+      "N07": {"citations": [["uav.pdf", 3, 1680, 340, "4cbea6d242a468b55c6434c2f741cd23587ae5f4e6f5a15ed7f8a08a148862d9"], ["uav.pdf", 4, 840, 340, "9632798dde9fda621bfa53feb09927e65b5a0b3c0a67499c5e425293fbcf738b"], ["uav.pdf", 4, 1120, 340, "31568a34a59e729590356dfa040a433e201c46267481f148981bbdc191f40786"]], "reason": null, "status": "ok"},
+      "N08": {"citations": [["beijing.pdf", 78, 840, 195, "5449b8640051739291d186c7bd66ab8c5097a5c0f18f949129a3471ba0e37a73"], ["beijing.pdf", 69, 280, 133, "002e9122f914124b3487e9d07a8a8666432ad548d7d5091fdca2911abe06652b"], ["beijing.pdf", 7, 0, 340, "d281b732d0bda5741454dfef76dcc83d4a6cf094e8e686fa677b75b97e0a0a8a"]], "reason": null, "status": "ok"},
+      "P01": {"citations": [["beijing.pdf", 19, 560, 340, "28106e65d4f36304071a97562df86351651ef0085fafb40ea49cd13a8f699827"], ["beijing.pdf", 24, 560, 340, "94d5a1c4f5d5e3b5cdf11a97125927da6ec286451ee8e055fb1fa51766ee528d"], ["beijing.pdf", 40, 0, 340, "825ab871abecf18488f996451063c280db366e151d5a911adbc2dabb8ba3c03a"]], "reason": null, "status": "ok"},
+      "P02": {"citations": [["beijing.pdf", 24, 280, 340, "b5520d21c15d47a981fe64f1f4a7de71054c41f202c425326b3aa5b0382a813e"], ["beijing.pdf", 9, 5040, 340, "1128be780c3785b707155e96426be1889c7e8a090cdc2369eda18ba0a95b8ae2"], ["beijing.pdf", 9, 5320, 151, "879fad2ef40c8d8b585b3a8632bf5f8fa3e3b7178c9c86a8e53981282a069570"]], "reason": null, "status": "ok"},
+      "P03": {"citations": [["beijing.pdf", 24, 560, 340, "94d5a1c4f5d5e3b5cdf11a97125927da6ec286451ee8e055fb1fa51766ee528d"], ["beijing.pdf", 26, 0, 252, "7ce53b35ed1ddf6f73c08f6c97b50d0ebaaeeb512425f4476d580377e01291df"], ["beijing.pdf", 19, 560, 340, "28106e65d4f36304071a97562df86351651ef0085fafb40ea49cd13a8f699827"]], "reason": null, "status": "ok"},
+      "P04": {"citations": [["beijing.pdf", 35, 280, 340, "50b12f9b7b54c57b01000d7e49bc65ec1b8c9094898de68c20869d8f3bbba135"], ["beijing.pdf", 35, 0, 340, "98766680a04e2d8133cf18c81931cda54e7e94b54d6ef1bfb90d12cf0472b49d"], ["beijing.pdf", 87, 280, 340, "26ed919d14811a377c263128cbeeb123215d7af1b6dc386a0154c6d3294e17da"]], "reason": null, "status": "ok"},
+      "P05": {"citations": [["beijing.pdf", 35, 0, 340, "98766680a04e2d8133cf18c81931cda54e7e94b54d6ef1bfb90d12cf0472b49d"], ["beijing.pdf", 35, 280, 340, "50b12f9b7b54c57b01000d7e49bc65ec1b8c9094898de68c20869d8f3bbba135"], ["beijing.pdf", 87, 280, 340, "26ed919d14811a377c263128cbeeb123215d7af1b6dc386a0154c6d3294e17da"]], "reason": null, "status": "ok"},
+      "P06": {"citations": [["beijing.pdf", 9, 5320, 151, "879fad2ef40c8d8b585b3a8632bf5f8fa3e3b7178c9c86a8e53981282a069570"], ["beijing.pdf", 9, 1400, 340, "f76af4098f55dc185800d2f141a32e9627c64887f90509c6ad838cd100b637da"], ["beijing.pdf", 31, 0, 340, "046ce55fa5a5012dac677f30353511df8a87b9fe104c521453aa4d20bbc2aa01"]], "reason": null, "status": "ok"},
+      "P07": {"citations": [["beijing.pdf", 37, 560, 340, "0b1936992dd8704fce7d99ba76d61ffd6fa34c47e88e312875b29d2485589dbc"], ["beijing.pdf", 10, 2520, 340, "0068361e25182fec36b7b99a7f6bce6031d2a8bc981fd09a906291ee32435137"], ["beijing.pdf", 37, 280, 340, "eb3b0f05fcd82eb01fa8a099e7a04e26e944389bc83188b1d99c8a235efbc410"]], "reason": null, "status": "ok"},
+      "P08": {"citations": [["beijing.pdf", 40, 0, 340, "825ab871abecf18488f996451063c280db366e151d5a911adbc2dabb8ba3c03a"], ["beijing.pdf", 40, 280, 340, "73672660e9f54ce7fd6e7e372b95f3744f072e08246fa19eca49e509aee3317f"], ["beijing.pdf", 40, 560, 287, "841151dd38ea58a892a235fd885f5383584fd9bdcbe18f74e5c0a066902d1a44"]], "reason": null, "status": "ok"}
+    }
+  },
+  "dense-before": {
+    "sha256": "9ac3f2824d18e7dc79215bc7600c503cc3e13eb982613b9f280523b3f4734157",
+    "first_supported": ["P01", "P03", "P04", "P06"],
+    "cases": {
+      "N01": {"citations": [], "reason": null, "status": "no_evidence"},
+      "N02": {"citations": [["beijing.pdf", 64, 560, 340, "b62aabc47e249f504c7a8897665459898f79828fe35eb0ad8a0af4f32e01bcf5"], ["beijing.pdf", 64, 280, 340, "f2eb6050b4bafe2f9f980aba0f3f85721b85e5f817fc7ffc28f3040bbea3d1fc"], ["beijing.pdf", 65, 0, 340, "d31e5fda7d006b9f55964b42ee6b866276d078a3dc45457ca8f7a320b8bbd36d"]], "reason": null, "status": "ok"},
+      "N03": {"citations": [["beijing.pdf", 24, 560, 340, "94d5a1c4f5d5e3b5cdf11a97125927da6ec286451ee8e055fb1fa51766ee528d"], ["beijing.pdf", 71, 0, 340, "bd8cb6ae29108fc3e3ffd6da5e18ed314b45d4b997e5ee27e95b1f750fe3abb1"], ["beijing.pdf", 24, 280, 340, "b5520d21c15d47a981fe64f1f4a7de71054c41f202c425326b3aa5b0382a813e"]], "reason": null, "status": "ok"},
+      "N04": {"citations": [["beijing.pdf", 31, 0, 340, "046ce55fa5a5012dac677f30353511df8a87b9fe104c521453aa4d20bbc2aa01"], ["beijing.pdf", 78, 560, 340, "280ee1ea69d091760e67e3c98cb70956d575960045f491eee75e0837fbc4c1d5"], ["beijing.pdf", 78, 0, 340, "660f311d7cfad6212a57f8b92059ee9015dad4c0c58693a07506a1897f4952ba"]], "reason": null, "status": "ok"},
+      "N05": {"citations": [["beijing.pdf", 24, 560, 340, "94d5a1c4f5d5e3b5cdf11a97125927da6ec286451ee8e055fb1fa51766ee528d"], ["beijing.pdf", 19, 560, 340, "28106e65d4f36304071a97562df86351651ef0085fafb40ea49cd13a8f699827"], ["beijing.pdf", 24, 280, 340, "b5520d21c15d47a981fe64f1f4a7de71054c41f202c425326b3aa5b0382a813e"]], "reason": null, "status": "ok"},
+      "N06": {"citations": [["beijing.pdf", 21, 560, 340, "29c75bc10f069a77cbc29714b886b9bb2ced10e14b5d2cfdb8c54e2adcbe0475"], ["beijing.pdf", 66, 840, 252, "25c5a6102e7b18fddab4878a21b1af7ed40942dd8d7a2ab5d1ab4aeb880e8a64"], ["beijing.pdf", 19, 560, 340, "28106e65d4f36304071a97562df86351651ef0085fafb40ea49cd13a8f699827"]], "reason": null, "status": "ok"},
+      "N07": {"citations": [["uav.pdf", 8, 560, 340, "fad83670c3fce179af0d5d2f4a31100654327aa59ad92d17939b421c1e404172"], ["uav.pdf", 8, 840, 340, "7bf3e2f61f9b41cf13fe997db9d3241a9b7e277cb8181b26c1e7ed4ae0bc169f"], ["uav.pdf", 8, 280, 340, "6b912f30e61cd03bbe32a9cae6e7bbf9ab6840b695efc888d24fb2076e6ae223"]], "reason": null, "status": "ok"},
+      "N08": {"citations": [["beijing.pdf", 78, 840, 195, "5449b8640051739291d186c7bd66ab8c5097a5c0f18f949129a3471ba0e37a73"], ["beijing.pdf", 26, 0, 252, "7ce53b35ed1ddf6f73c08f6c97b50d0ebaaeeb512425f4476d580377e01291df"], ["beijing.pdf", 3, 280, 228, "ce240716cb65aa76a865f1f336d440400f11f7108029cdf8fe6fc8500f4d24b4"]], "reason": null, "status": "ok"},
+      "P01": {"citations": [["beijing.pdf", 19, 560, 340, "28106e65d4f36304071a97562df86351651ef0085fafb40ea49cd13a8f699827"], ["beijing.pdf", 24, 280, 340, "b5520d21c15d47a981fe64f1f4a7de71054c41f202c425326b3aa5b0382a813e"], ["beijing.pdf", 24, 560, 340, "94d5a1c4f5d5e3b5cdf11a97125927da6ec286451ee8e055fb1fa51766ee528d"]], "reason": null, "status": "ok"},
+      "P02": {"citations": [["beijing.pdf", 24, 0, 340, "4422f666244f2723cd959e176567bed8cacb7bf714c7d0476a35eb5ec2714821"], ["beijing.pdf", 24, 280, 340, "b5520d21c15d47a981fe64f1f4a7de71054c41f202c425326b3aa5b0382a813e"], ["beijing.pdf", 59, 0, 218, "ca3c87594187c6586618fdb707aead96a5ddfc6fc47e3988187a2b6c111877d2"]], "reason": null, "status": "ok"},
+      "P03": {"citations": [["beijing.pdf", 24, 560, 340, "94d5a1c4f5d5e3b5cdf11a97125927da6ec286451ee8e055fb1fa51766ee528d"], ["beijing.pdf", 71, 0, 340, "bd8cb6ae29108fc3e3ffd6da5e18ed314b45d4b997e5ee27e95b1f750fe3abb1"], ["beijing.pdf", 71, 280, 340, "79f781a9862b972ea0b1950fe9c8e67592f33d82a661c1ae5d2d8168a5ee69bd"]], "reason": null, "status": "ok"},
+      "P04": {"citations": [["beijing.pdf", 26, 0, 252, "7ce53b35ed1ddf6f73c08f6c97b50d0ebaaeeb512425f4476d580377e01291df"], ["beijing.pdf", 78, 0, 340, "660f311d7cfad6212a57f8b92059ee9015dad4c0c58693a07506a1897f4952ba"], ["beijing.pdf", 87, 280, 340, "26ed919d14811a377c263128cbeeb123215d7af1b6dc386a0154c6d3294e17da"]], "reason": null, "status": "ok"},
+      "P05": {"citations": [["beijing.pdf", 78, 0, 340, "660f311d7cfad6212a57f8b92059ee9015dad4c0c58693a07506a1897f4952ba"], ["beijing.pdf", 24, 560, 340, "94d5a1c4f5d5e3b5cdf11a97125927da6ec286451ee8e055fb1fa51766ee528d"], ["beijing.pdf", 64, 280, 340, "f2eb6050b4bafe2f9f980aba0f3f85721b85e5f817fc7ffc28f3040bbea3d1fc"]], "reason": null, "status": "ok"},
+      "P06": {"citations": [["beijing.pdf", 31, 0, 340, "046ce55fa5a5012dac677f30353511df8a87b9fe104c521453aa4d20bbc2aa01"], ["beijing.pdf", 80, 0, 340, "a5ef7448909ea1b9eb726e202fec8b6f72afe723c225796b50f4374a4e13d9eb"], ["beijing.pdf", 74, 280, 340, "6109cd795d75e95a457ff0af1dac789d60b80f22f504f9fb00149f86c275275f"]], "reason": null, "status": "ok"},
+      "P07": {"citations": [["beijing.pdf", 93, 0, 294, "34319c0178fd329233006f1dbbb2dce9b0f46d5471866120ec9f8cccebe8580f"], ["beijing.pdf", 37, 560, 340, "0b1936992dd8704fce7d99ba76d61ffd6fa34c47e88e312875b29d2485589dbc"], ["beijing.pdf", 10, 2520, 340, "0068361e25182fec36b7b99a7f6bce6031d2a8bc981fd09a906291ee32435137"]], "reason": null, "status": "ok"},
+      "P08": {"citations": [["beijing.pdf", 65, 560, 340, "84d3edf4382bd7ffdcf82303bc3952e7181f3727220af274d9ee71a4f5a842a5"], ["beijing.pdf", 40, 0, 340, "825ab871abecf18488f996451063c280db366e151d5a911adbc2dabb8ba3c03a"], ["beijing.pdf", 40, 280, 340, "73672660e9f54ce7fd6e7e372b95f3744f072e08246fa19eca49e509aee3317f"]], "reason": null, "status": "ok"}
+    }
+  },
+  "lex-after": {
+    "sha256": "9d75b3f9efac48d185d8194686f170f18bc57c6d585ad7e0dcbe022468398978",
+    "first_supported": ["P02", "P03", "P05", "P07"],
+    "cases": {
+      "N01": {"citations": [], "reason": "commentary", "status": "no_evidence"},
+      "N02": {"citations": [], "reason": "commentary", "status": "no_evidence"},
+      "N03": {"citations": [], "reason": "commentary", "status": "no_evidence"},
+      "N04": {"citations": [], "reason": "body_required", "status": "no_evidence"},
+      "N05": {"citations": [], "reason": "body_required", "status": "no_evidence"},
+      "N06": {"citations": [], "reason": "insufficient", "status": "no_evidence"},
+      "N07": {"citations": [], "reason": "insufficient", "status": "no_evidence"},
+      "N08": {"citations": [], "reason": "body_required", "status": "no_evidence"},
+      "P01": {"citations": [], "reason": "body_required", "status": "no_evidence"},
+      "P02": {"citations": [["beijing.pdf", 24, 340, 29, "e9ec18f00d39d0bfed0b870330141695e8e016baab822b2ca173fcfc23f94b89"]], "reason": "body", "status": "ok"},
+      "P03": {"citations": [["beijing.pdf", 24, 722, 51, "84c49629ccfa8f7291132fb0d15f805972e4fdfba13d0ab3d3b76fb2ed7e977b"]], "reason": "body", "status": "ok"},
+      "P04": {"citations": [], "reason": "insufficient", "status": "no_evidence"},
+      "P05": {"citations": [["beijing.pdf", 29, 777, 46, "25069024a9b7f70c4fec1f791d143c0bad9e12f410c1c2935fb26ab2db634484"]], "reason": "body", "status": "ok"},
+      "P06": {"citations": [], "reason": "insufficient", "status": "no_evidence"},
+      "P07": {"citations": [["beijing.pdf", 37, 603, 23, "bc691fe0f203a7453c998a04cdea608720639caf6e57256902cd6c6ea4adb6da"]], "reason": "body", "status": "ok"},
+      "P08": {"citations": [], "reason": "insufficient", "status": "no_evidence"}
+    }
+  },
+  "dense-after": {
+    "sha256": "9d75b3f9efac48d185d8194686f170f18bc57c6d585ad7e0dcbe022468398978",
+    "first_supported": ["P02", "P03", "P05", "P07"],
+    "cases": {
+      "N01": {"citations": [], "reason": "commentary", "status": "no_evidence"},
+      "N02": {"citations": [], "reason": "commentary", "status": "no_evidence"},
+      "N03": {"citations": [], "reason": "commentary", "status": "no_evidence"},
+      "N04": {"citations": [], "reason": "body_required", "status": "no_evidence"},
+      "N05": {"citations": [], "reason": "body_required", "status": "no_evidence"},
+      "N06": {"citations": [], "reason": "insufficient", "status": "no_evidence"},
+      "N07": {"citations": [], "reason": "insufficient", "status": "no_evidence"},
+      "N08": {"citations": [], "reason": "body_required", "status": "no_evidence"},
+      "P01": {"citations": [], "reason": "body_required", "status": "no_evidence"},
+      "P02": {"citations": [["beijing.pdf", 24, 340, 29, "e9ec18f00d39d0bfed0b870330141695e8e016baab822b2ca173fcfc23f94b89"]], "reason": "body", "status": "ok"},
+      "P03": {"citations": [["beijing.pdf", 24, 722, 51, "84c49629ccfa8f7291132fb0d15f805972e4fdfba13d0ab3d3b76fb2ed7e977b"]], "reason": "body", "status": "ok"},
+      "P04": {"citations": [], "reason": "insufficient", "status": "no_evidence"},
+      "P05": {"citations": [["beijing.pdf", 29, 777, 46, "25069024a9b7f70c4fec1f791d143c0bad9e12f410c1c2935fb26ab2db634484"]], "reason": "body", "status": "ok"},
+      "P06": {"citations": [], "reason": "insufficient", "status": "no_evidence"},
+      "P07": {"citations": [["beijing.pdf", 37, 603, 23, "bc691fe0f203a7453c998a04cdea608720639caf6e57256902cd6c6ea4adb6da"]], "reason": "body", "status": "ok"},
+      "P08": {"citations": [], "reason": "insufficient", "status": "no_evidence"}
+    }
+  }
+}
