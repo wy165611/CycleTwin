@@ -1,0 +1,261 @@
+{
+  "boundaries": [
+    "all questions and fixtures are synthetic; the public four-PDF corpus and real research data were not used in phase 4",
+    "the model only chooses an intent; answers and citations come from local deterministic code; no-evidence refuses without model generation",
+    "model fallback (model_unavailable) is not counted as a model pass; every case requires routing model (context for C10)",
+    "previous context stays local and is not sent to the model",
+    "no native tool calling is claimed; tools/tool_choice are never sent",
+    "no long-context, concurrency, throughput or answer-quality evaluation; no phase 5 work; A10 service not changed or restarted"
+  ],
+  "environment": {
+    "context_limit": 1024,
+    "gpu": "NVIDIA A10, driver 580.178.04, CUDA 13.0",
+    "host": "authorized A10 instance via existing SSH (dsw-a10)",
+    "runtime": {
+      "license": "apache-2.0",
+      "model_revision": "31c69efc29464b6bb0aee1398b5a7b50a99340c3",
+      "torch": "2.13.0+cu130",
+      "vllm": "0.27.1"
+    },
+    "thinking": "disabled per request via chat_template_kwargs.enable_thinking=false",
+    "tools": "not sent; single intent enum text only"
+  },
+  "live": {
+    "all_pass": true,
+    "cases": [
+      {
+        "checks": {
+          "cohort_included_4": true,
+          "http_200": true,
+          "intent": true,
+          "plan": true,
+          "routing": true,
+          "status": true
+        },
+        "id": "C01",
+        "intent": "cycling",
+        "pass": true,
+        "plan": [
+          "cycling"
+        ],
+        "routing": "model",
+        "status": "ok"
+      },
+      {
+        "checks": {
+          "data_empty": true,
+          "http_200": true,
+          "intent": true,
+          "plan": true,
+          "routing": true,
+          "status": true
+        },
+        "id": "C02",
+        "intent": "risk",
+        "pass": true,
+        "plan": [
+          "risk"
+        ],
+        "routing": "model",
+        "status": "not_implemented"
+      },
+      {
+        "checks": {
+          "data_empty": true,
+          "http_200": true,
+          "intent": true,
+          "plan": true,
+          "routing": true,
+          "status": true
+        },
+        "id": "C03",
+        "intent": "simulation",
+        "pass": true,
+        "plan": [
+          "simulation"
+        ],
+        "routing": "model",
+        "status": "not_implemented"
+      },
+      {
+        "checks": {
+          "data_empty": true,
+          "http_200": true,
+          "intent": true,
+          "plan": true,
+          "routing": true,
+          "status": true
+        },
+        "id": "C04",
+        "intent": "optimization",
+        "pass": true,
+        "plan": [
+          "optimization"
+        ],
+        "routing": "model",
+        "status": "not_implemented"
+      },
+      {
+        "checks": {
+          "draft_text_present": true,
+          "http_200": true,
+          "intent": true,
+          "plan": true,
+          "routing": true,
+          "status": true
+        },
+        "id": "C05",
+        "intent": "draft",
+        "pass": true,
+        "plan": [
+          "knowledge",
+          "distress",
+          "cycling",
+          "draft"
+        ],
+        "routing": "model",
+        "status": "ok"
+      },
+      {
+        "checks": {
+          "cohort_included_4": true,
+          "http_200": true,
+          "intent": true,
+          "plan": true,
+          "routing": true,
+          "status": true
+        },
+        "id": "C06",
+        "intent": "cycling",
+        "pass": true,
+        "plan": [
+          "cycling"
+        ],
+        "routing": "model",
+        "status": "ok"
+      },
+      {
+        "checks": {
+          "distress_count_1": true,
+          "http_200": true,
+          "intent": true,
+          "plan": true,
+          "routing": true,
+          "status": true,
+          "synthetic_record_id": true
+        },
+        "id": "C07",
+        "intent": "distress",
+        "pass": true,
+        "plan": [
+          "distress"
+        ],
+        "routing": "model",
+        "status": "ok"
+      },
+      {
+        "checks": {
+          "http_200": true,
+          "intent": true,
+          "one_citation": true,
+          "page_2": true,
+          "plan": true,
+          "quote_contains_expected": true,
+          "routing": true,
+          "sha256_present": true,
+          "start_nonnegative": true,
+          "status": true,
+          "synthetic_document": true
+        },
+        "id": "C08",
+        "intent": "knowledge",
+        "pass": true,
+        "plan": [
+          "knowledge"
+        ],
+        "routing": "model",
+        "status": "ok"
+      },
+      {
+        "checks": {
+          "answer_is_refusal": true,
+          "citations_empty": true,
+          "http_200": true,
+          "intent": true,
+          "plan": true,
+          "routing": true,
+          "status": true
+        },
+        "id": "C09",
+        "intent": "knowledge",
+        "pass": true,
+        "plan": [
+          "knowledge"
+        ],
+        "routing": "model",
+        "status": "no_evidence"
+      },
+      {
+        "checks": {
+          "cohort_included_4": true,
+          "http_200": true,
+          "intent": true,
+          "plan": true,
+          "routing": true,
+          "status": true
+        },
+        "id": "C10",
+        "intent": "cycling",
+        "pass": true,
+        "plan": [
+          "cycling"
+        ],
+        "routing": "context",
+        "status": "ok"
+      },
+      {
+        "checks": {
+          "answer_is_refusal": true,
+          "citations_empty": true,
+          "http_200": true,
+          "intent": true,
+          "plan": true,
+          "routing": true,
+          "status": true
+        },
+        "id": "C11",
+        "intent": "knowledge",
+        "pass": true,
+        "plan": [
+          "knowledge"
+        ],
+        "routing": "model",
+        "status": "no_evidence"
+      }
+    ],
+    "model": "ct-candidate",
+    "pass_count": 11,
+    "precheck": {
+      "model_health": 200
+    },
+    "run_sha": "e56853a4585d60fec7b60192a7117d6dba2009ac",
+    "total": 11,
+    "utc": "2026-12-15T19:34:54Z"
+  },
+  "schema": "ct-p4-results-v1",
+  "tests": {
+    "linux_full_pytest": {
+      "failed": 0,
+      "passed": 246,
+      "sha": "e56853a4585d60fec7b60192a7117d6dba2009ac",
+      "skipped": 0,
+      "subtests_passed": 20
+    },
+    "local_macos_note": "246 collected; 237 passed, 4 failed, 5 errors, 20 subtests passed; failures are existing macOS environment limits",
+    "model_unit_tests": {
+      "failed": 0,
+      "file": "agent/tests/test_model.py",
+      "passed": 9
+    }
+  }
+}
