@@ -1,0 +1,37 @@
+id|language|document|page|anchor|question|reference
+B01|zh|beijing|16|3.0.5|城市道路空间不足时，四种交通方式按什么顺序优先分配？|先行人，再自行车、公交，最后小汽车。
+B02|zh|beijing|19|4.7.1|次干路有困难时，北京标准允许两侧非机动车道采用多宽？|困难条件下可采用 3.0 m。
+B03|zh|beijing|20|4.8.4|改造既有道路能否挤占慢行空间来拓展机动车道？|不得挤占人行道和非机动车道，已有挤占应恢复。
+B04|zh|beijing|24|6.1.1|城市道路两侧非机动车道与机动车道有哪些同步建设要求？|从规划设计到建设再到投入使用都需同步。
+B05|zh|beijing|25|6.4.2|沿街地块没配建自行车停车设施，可以利用哪些树间空隙？|可就近利用行道树之间或外侧分隔带大乔木之间的空隙。
+B06|zh|beijing|26|6.5.2|划线分隔路段，自行车标识和骑行方向箭头多久重复一组？|推荐间隔 50 至 100 m，郊区可放宽。
+B07|zh|beijing|27|7.2.4|既有道路空间充足时，公交站台和非机动车道宜怎样组织？|可设岛式站台或让非机动车道绕行车站外侧。
+B08|zh|beijing|29|8.2.1|交叉口渠化优先满足哪类车道的需求？|优先考虑非机动车道。
+B09|zh|beijing|31|8.5.2|路口内的非机动车道宽度可以比路段有效宽度更窄吗？|不可以，至少应保持路段有效宽度。
+B10|zh|beijing|32|9.2.1|没有机非分隔带，紧邻机动车道的路内停车泊位与非机动车道间如何隔开？|应在两者之间设置缓冲区。
+B11|zh|beijing|34|10.3.15|为避免卡轮，非机动车道雨水箅子的栅条应怎样朝向？|栅条应垂直于自行车行进方向。
+B12|zh|beijing|37|12.4.1|方形行道树树池边框内距建议下限是多少？|不宜小于 1.2 m。
+U01|en|uav|1|11,150|How many instances does the UAV pavement benchmark abstract report as a lower bound?|More than 11,150.
+U02|en|uav|2|Zenmuse|Which gimbal camera collected the drone distress imagery?|DJI Zenmuse H20.
+U03|en|uav|2|30 m|How high and how fast was the UAV flying during image collection?|30 m above ground at under 1 m/s.
+U04|en|uav|3|25 to 70|What range of angles to the road axis defines diagonal cracking in the dataset?|25 to 70 degrees.
+U05|en|uav|4|2592|What pixel dimensions are reported for files in the Images folder?|2592 pixels wide by 1944 high.
+U06|en|uav|7|mirroring|Which image augmentation operation is explicitly named alongside screening?|Mirroring.
+U07|zh-en|uav|7|one crack|航拍数据标注示例中，贴近主裂缝且平行的短分支怎么计数？|该示例把短分支与主裂缝合标为一条。
+D01|en|delft|3|relative orientation|What two relative quantities shape the proposed anisotropic repulsive field for cyclists?|Relative position and orientation.
+D02|en|delft|7|perpendicular|How is the repulsive force direction related to contour lines?|It is normal to the contours.
+D03|en|delft|9|2.26|What minimum stable speed did the numerical controller analysis obtain?|About 2.26 m/s in this model.
+D04|en|delft|10|87 kg|What mass was used in the standard bicycle demonstration?|87 kg for the bicycle and rider system.
+D05|en|delft|11|dmin|How close must the cyclist get to a destination before switching to the next one?|Closer than 2 m in the example.
+D06|en|delft|12|1.86|For cyclists a and b in the encroaching scenario, how did PET differ between the two models?|1.86 s for the inverted pendulum and 1.64 s for the 2D model.
+D07|zh-en|delft|12|0.93|侵入情景中，二维模型的骑行者 a 和 c 的后侵入时间是多少？|该例为 0.93 s。
+M01|en|maintenance|4|a priori|When are the trade-offs defined under a priori preference methods?|Before the optimization runs.
+M02|en|maintenance|6|46 road|How big was the Rome municipal road network studied for pavement maintenance?|46 sections covering 23 km.
+M03|en|maintenance|9|30%|What annual spending flexibility relative to the average budget was allowed?|Up to 30 percent either side of the mean.
+M04|en|maintenance|9|22 Pareto|How many Pareto optimal solutions were found under the example budget constraints?|22 solutions.
+M05|en|maintenance|10|five decision|How many decision rules were induced from the lower approximation of good solutions?|Five.
+M06|en|maintenance|13|five-year|How long was the analysis period for the urban maintenance application?|Five years.
+N01|none||||北京非机动车道雨水箅子传感器的蓝牙配对码是什么？|
+N02|none||||What was the battery serial number of the UAV gimbal camera?|
+N03|none||||Which lunar crater hosted the Rome pavement maintenance trial?|
+N04|none||||外星探测器使用哪种核燃料？|
