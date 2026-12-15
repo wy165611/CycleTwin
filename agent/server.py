@@ -1,6 +1,7 @@
 """Single-user localhost service. No remote index management or file uploads."""
 import argparse
 from contextlib import contextmanager
+from dataclasses import replace
 from http.server import BaseHTTPRequestHandler, HTTPServer
 import json
 import os
@@ -14,7 +15,7 @@ from reportlab.pdfgen.canvas import Canvas
 
 from . import rag
 from .core import Context, DATASET, Parameters, Turn, ask
-from .model import Compatible
+from .model import Compatible, MockRouter
 from sections import unique_keys
 
 WEB = Path(__file__).parent / "web"
@@ -41,10 +42,14 @@ def demo(root):
 
 
 @contextmanager
-def session(is_demo):
+def session(is_demo, mock_port=None, mock_timeout=2.0):
     with tempfile.TemporaryDirectory() as tmp:
         if is_demo:
             ctx = demo(Path(tmp))
+            if mock_port is not None:
+                ctx = replace(ctx, router=MockRouter(
+                    base_url=f"http://127.0.0.1:{mock_port}/v1", model="ct-mock",
+                    api_key="local-mock", timeout=mock_timeout))
         else:
             allowed = tuple(DATASET.validate_python(s) for s in os.getenv("CT_DATASETS", "").split(",") if s)
             params = Parameters.model_validate_json(os.environ["CT_PARAMS"]) if os.getenv("CT_PARAMS") else None
@@ -68,6 +73,12 @@ def session(is_demo):
 
 def make_server(ctx, port, is_demo):
     class Handler(BaseHTTPRequestHandler):
+        def handle(self):
+            try:
+                super().handle()
+            except (BrokenPipeError, ConnectionResetError):
+                pass  # Browser stopped waiting. No retry or server-side cancellation.
+
         def log_message(self, *args):
             pass  # Never log prompts or request paths.
 
@@ -95,7 +106,7 @@ def make_server(ctx, port, is_demo):
             if self.path == "/status":
                 docs = ctx.library.docs.values()
                 return self.send_body(200, dict(demo=is_demo, datasets=ctx.allowed,
-                    model_enabled=bool(ctx.router), documents=sum(d["chunks"] > 0 for d in docs),
+                    mock=isinstance(ctx.router, MockRouter), model_enabled=bool(ctx.router), documents=sum(d["chunks"] > 0 for d in docs),
                     blank_pages=sum(len(d["no_text_pages"]) for d in docs),
                     encoder="BGE-M3" if isinstance(ctx.library.encoder, rag.BGE) else "离线词项"))
             self.send_body(404, {"error": "not_found"})
@@ -115,9 +126,10 @@ def make_server(ctx, port, is_demo):
             except (ValueError, RecursionError):
                 return self.send_body(400, {"error": "invalid_turn"})
             try:
-                self.send_body(200, ask(ctx, turn))
+                result = ask(ctx, turn)
             except Exception:
-                self.send_body(500, {"error": "request_failed"})
+                return self.send_body(500, {"error": "request_failed"})
+            self.send_body(200, result)
 
     return HTTPServer(("127.0.0.1", port), Handler)
 
@@ -126,11 +138,16 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--demo", action="store_true")
     parser.add_argument("--port", type=int, default=8765)
+    parser.add_argument("--mock-port", type=int)
+    parser.add_argument("--mock-timeout", type=float, default=2.0)
     args = parser.parse_args()
+    if args.mock_port is not None and (not args.demo or not 1024 <= args.mock_port <= 65535
+                                      or args.mock_port == args.port or not 0 < args.mock_timeout <= 120):
+        parser.error("use --demo with a distinct mock port and timeout in (0,120] seconds")
     if not 1024 <= args.port <= 65535:
         parser.error("use port 1024..65535")
     try:
-        with session(args.demo) as ctx, make_server(ctx, args.port, args.demo) as server:
+        with session(args.demo, args.mock_port, args.mock_timeout) as ctx, make_server(ctx, args.port, args.demo) as server:
             print(f"http://127.0.0.1:{server.server_port}", flush=True)
             server.serve_forever()
     except KeyboardInterrupt:

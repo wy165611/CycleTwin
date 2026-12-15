@@ -12,7 +12,7 @@ from pydantic import BaseModel, ConfigDict, Field, TypeAdapter
 
 import pilot_stats
 import sections
-from .model import INTENTS, Intent, Router
+from .model import INTENTS, Intent, Router, RejectedCall
 from .rag import Library
 
 Dataset = Annotated[str, Field(pattern=r"^[A-Za-z0-9][A-Za-z0-9_-]{0,47}$")]
@@ -20,10 +20,15 @@ DATASET = TypeAdapter(Dataset)
 MAX_STEPS = 4
 
 
-class Turn(BaseModel):
+class Previous(BaseModel):
     model_config = ConfigDict(extra="forbid", strict=True, str_strip_whitespace=True)
     question: str = Field(min_length=1, max_length=500)
     dataset: Dataset | None = None
+    intent: Intent
+
+
+class Turn(Previous):
+    previous: Previous | None = None
     intent: Intent | Literal["auto"] = "auto"
 
 
@@ -114,6 +119,8 @@ def classify(ctx, turn):
     if ctx.router:
         try:
             return INTENTS.validate_python(ctx.router.classify(turn.question)), "model"
+        except RejectedCall:
+            raise
         except Exception:
             return "knowledge", "model_unavailable"
     for name, words in [
@@ -164,7 +171,17 @@ def draft(steps):
 
 
 def ask(ctx: Context, turn: Turn):
-    intent, routing = classify(ctx, turn)
+    prior = turn.previous
+    if (turn.intent == "auto" and turn.question in ("再查一次", "重复上次")
+            and prior and prior.dataset == turn.dataset):
+        intent, routing = prior.intent, "context"
+        turn = turn.model_copy(update={"question": prior.question})
+    else:
+        try:
+            intent, routing = classify(ctx, turn)
+        except RejectedCall:
+            return dict(intent=None, routing="rejected", plan=[], events=[], status="error",
+                        answer="模型返回的工具请求无效，未执行任务。")
     plan = ["knowledge", "distress", "cycling", "draft"] if intent == "draft" else [intent]
     if len(plan) > MAX_STEPS:
         raise ValueError("step limit")
