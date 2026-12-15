@@ -20,6 +20,31 @@ INSERTED = 3
 KEEP = re.compile(r"[0-9a-z.%]|[不未无没非勿禁严应须宜可必须得大小高低长短宽窄内外左右上下前后中]")
 NEGATED = re.compile(r"(?:不|未|无|没|非|勿|严禁|禁止|不得|不可|不能|无需|不再)$")
 POSITIVE = re.compile(r"(?<![不未无没非勿禁])(?:应|宜|必须)")
+CONTINUES = re.compile(r"[0-9a-z/%·]")
+CONTINUATION = re.compile(r"^(?:且|并|或|同时|另|还|亦)")
+
+
+def complete_unit(term, body, end):
+    """20km must not match 20km/h: a trailing unit has to be complete."""
+    if term and term[-1].isascii() and term[-1].isalpha():
+        return end >= len(body) or not CONTINUES.match(body[end])
+    return True
+
+
+def requirement_units(part):
+    """Keep one object, requirement, value and condition together inside a comma run."""
+    units = []
+    pending = ""
+    for fragment in re.split(r"[，,]", part):
+        if DIRECTIVE.search(fragment):
+            if units and CONTINUATION.match(fragment):
+                units[-1] += fragment
+            else:
+                units.append(pending + fragment)
+            pending = ""
+        else:
+            pending += fragment
+    return units
 
 
 def plain_start(body, found):
@@ -44,7 +69,7 @@ def contains(term, body):
         found = body.find(term, position)
         if found < 0:
             break
-        if not protect or plain_start(body, found):
+        if (not protect or plain_start(body, found)) and complete_unit(term, body, found + len(term)):
             return True
         position = found + 1
     if len(term) < 4:
@@ -66,7 +91,8 @@ def contains(term, body):
                 break
             at = found + 1
         else:
-            return True
+            if complete_unit(term, body, at):
+                return True
 
 
 def leading_subject(fragment):
@@ -81,18 +107,22 @@ def leading_subject(fragment):
 
 
 def states_requirement(query, sentence):
-    """Accept a whole sentence, a semicolon clause, or the comma clause keeping its subject."""
+    """Accept a sentence, a semicolon clause, or one coherent comma requirement."""
     for part in re.split(r"[；;]", sentence):
-        if supports(query, part):
-            return True
         fragments = re.split(r"[，,]", part)
-        if len(fragments) < 2:
+        if len(fragments) == 1:
+            if supports(query, part):
+                return True
             continue
+        if len(terms_of(compact(query))) == 1 and supports(query, part):
+            return True
+        if any(supports(query, unit) for unit in requirement_units(part)):
+            return True
         prefix = leading_subject(fragments[0])
         if not prefix:
             continue
         fragment = fragments[1]
-        if prefix not in fragment and DIRECTIVE.search(fragment):
+        if prefix not in fragment and DIRECTIVE.match(fragment.lstrip()):
             if supports(query, prefix + fragment):
                 return True
     return False
@@ -147,11 +177,15 @@ def supports(query, text):
     if "哪一侧" in q and not re.search("[内外左右]侧", body):
         return False
     # Split only grammatical scaffolding. Keep content, negation, units and conditions.
-    parts = re.split(r"[,。:、?《》]|有何规定|多少|什么|哪一侧|怎样|如何|是否|"
-                     r"上限|下限|建议|按照|要求|关于|遵循|位于|规定|能否|的|与|是|对|时|吗", q)
-    terms = [canonical(part) for part in parts if part]
+    terms = terms_of(q)
     body = canonical(body)
     return sum(map(len, terms)) >= 4 and all(contains(term, body) for term in terms)
+
+
+def terms_of(q):
+    parts = re.split(r"[,。:、?《》]|有何规定|多少|什么|哪一侧|怎样|如何|是否|"
+                     r"上限|下限|建议|按照|要求|关于|遵循|位于|规定|能否|的|与|是|对|时|吗", q)
+    return [canonical(part) for part in parts if part]
 
 
 def select(library, question, hits):

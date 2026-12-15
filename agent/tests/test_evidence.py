@@ -33,7 +33,10 @@ def paraphrase(tmp_path, monkeypatch):
              "3.1.8 城市道路附近设置绿道的，不应取消城市道路两侧的非机动车道。\n"
              "3.1.9 人行道路面应连续、平整。符合透水要求的人行道应采用透水铺装路面。\n"
              "3.1.10 非机动车道路面应平整、耐磨，宜采用透水沥青路面。\n"
-             "3.1.11 设计速度大于 40km/h 的道路应设置隔离设施。非机动车道宽度不应小于 2.5m。",
+             "3.1.11 设计速度大于 40km/h 的道路应设置隔离设施。非机动车道宽度不应小于 2.5m。\n"
+             "3.2.1 路内停车泊位应设置缓冲区，缓冲区宽度不宜小于 0.5m。\n"
+             "3.2.2 自行车专用路的设计速度不应大于 20km/h。\n"
+             "3.2.3 圆曲线上的红线加宽应设置在圆曲线的内侧，条件受限的，可设置在圆曲线两侧。",
              "条 文 说 明\n3.1.6 分隔带内的绿篱高度应为 1.5m。"]
     monkeypatch.setattr("agent.rag.chunks", lambda raw: (
         [dict(page=i, start=0, text=t) for i, t in enumerate(pages, 1)], []))
@@ -122,6 +125,29 @@ def test_condition_not_borrowed_across_sentences(paraphrase):
     result = ask(paraphrase, Turn(question="设计速度大于 40km/h 时非机动车道宽度不应小于多少？"))
     assert result["status"] == "no_evidence"
     assert result["events"][0]["data"]["citations"] == []
+
+
+@pytest.mark.parametrize("query", [
+    "第 3.2.1 条路内停车泊位的宽度不宜小于 0.5m 吗？",
+    "第 3.2.2 条自行车专用路的设计速度不应大于 20km 吗？",
+    "第 3.2.3 条条件受限时，圆曲线的红线加宽应设置在圆曲线的内侧。",
+])
+def test_scattered_or_prefix_evidence_rejected(paraphrase, query):
+    result = ask(paraphrase, Turn(question=query))
+    assert result["status"] == "no_evidence"
+    assert result["events"][0]["data"]["citations"] == []
+
+
+@pytest.mark.parametrize("query,clause,needle", [
+    ("第 3.2.1 条缓冲区宽度不宜小于多少？", "3.2.1", "0.5m"),
+    ("第 3.2.2 条自行车专用路的设计速度不应大于 20km/h 吗？", "3.2.2", "km/h"),
+    ("第 3.2.3 条圆曲线的红线加宽应设置在圆曲线的哪一侧？", "3.2.3", "内侧"),
+    ("第 3.2.3 条条件受限时可设置在圆曲线两侧吗？", "3.2.3", "两侧"),
+])
+def test_coherent_requirement_and_full_unit(paraphrase, query, clause, needle):
+    result = ask(paraphrase, Turn(question=query))
+    ref, = result["events"][0]["data"]["citations"]
+    assert result["status"] == "ok" and ref["quote"].startswith(clause) and needle in ref["quote"]
 
 
 def test_contains_bounds():
