@@ -1,0 +1,143 @@
+"""Single-user localhost service. No remote index management or file uploads."""
+import argparse
+from contextlib import contextmanager
+from http.server import BaseHTTPRequestHandler, HTTPServer
+import json
+import os
+from pathlib import Path
+import shutil
+import tempfile
+
+from reportlab.pdfbase import pdfmetrics
+from reportlab.pdfbase.cidfonts import UnicodeCIDFont
+from reportlab.pdfgen.canvas import Canvas
+
+from . import rag
+from .core import Context, DATASET, Parameters, Turn, ask
+from .model import Compatible
+from sections import unique_keys
+
+WEB = Path(__file__).parent / "web"
+ASSETS = {"/": ("index.html", "text/html"), "/app.js": ("app.js", "text/javascript"),
+          "/style.css": ("style.css", "text/css")}
+
+
+def demo(root):
+    examples = WEB.parents[1] / "examples"
+    shutil.copyfile(examples / "central.json", root / "demo.road.json")
+    shutil.copyfile(examples / "pilot-synthetic.jsonl", root / "demo.pilot.jsonl")
+    path = root / "合成巡检笔记.pdf"
+    pdfmetrics.registerFont(UnicodeCIDFont("STSong-Light"))
+    pdf = Canvas(str(path), invariant=True)
+    for text in ("合成演示资料。此文档只供离线软件测试。",
+                 "合成示例：巡检照片用于标注可见病害。骑行速度应另用连续视频核对。"):
+        pdf.setFont("STSong-Light", 14)
+        pdf.drawString(24, 700, text)
+        pdf.showPage()
+    pdf.save()
+    library = rag.Library(root / "index", rag.Lexical())
+    library.ingest(path)
+    return Context(library, root, ("demo",))
+
+
+@contextmanager
+def session(is_demo):
+    with tempfile.TemporaryDirectory() as tmp:
+        if is_demo:
+            ctx = demo(Path(tmp))
+        else:
+            allowed = tuple(DATASET.validate_python(s) for s in os.getenv("CT_DATASETS", "").split(",") if s)
+            params = Parameters.model_validate_json(os.environ["CT_PARAMS"]) if os.getenv("CT_PARAMS") else None
+            router = None
+            if os.getenv("CT_ENABLE_MODEL") == "1":
+                router = Compatible(base_url=os.environ["CT_BASE_URL"], model=os.environ["CT_MODEL"],
+                                    api_key=os.environ["CT_API_KEY"], timeout=os.getenv("CT_TIMEOUT", "15"))
+                if not router.api_key.get_secret_value():
+                    raise ValueError("empty key")
+            root = Path(os.environ["CT_DATA_ROOT"]) if allowed else Path(tmp)
+            if allowed and (not root.is_absolute() or not root.is_dir() or root.is_symlink()):
+                raise ValueError("invalid data root")
+            if not os.getenv("CT_INDEX"):
+                raise ValueError("configure index")
+            ctx = Context(rag.configured(), root, allowed, params, router)
+        try:
+            yield ctx
+        finally:
+            ctx.library.close()
+
+
+def make_server(ctx, port, is_demo):
+    class Handler(BaseHTTPRequestHandler):
+        def log_message(self, *args):
+            pass  # Never log prompts or request paths.
+
+        def send_body(self, code, data, mime="application/json"):
+            body = data if isinstance(data, bytes) else json.dumps(data, allow_nan=False).encode()
+            self.send_response(code)
+            self.send_header("Content-Type", mime + "; charset=utf-8")
+            self.send_header("Cache-Control", "no-store")
+            self.send_header("X-Content-Type-Options", "nosniff")
+            self.send_header("Content-Security-Policy", "default-src 'self'; frame-ancestors 'none'; object-src 'none'; base-uri 'none'")
+            self.send_header("Content-Length", str(len(body)))
+            self.end_headers()
+            self.wfile.write(body)
+
+        def local(self):
+            return self.headers.get("Host") in {f"{name}:{self.server.server_port}"
+                                                for name in ("127.0.0.1", "localhost")}
+
+        def do_GET(self):
+            if not self.local():
+                return self.send_body(403, {"error": "local_only"})
+            if self.path in ASSETS:
+                file, mime = ASSETS[self.path]
+                return self.send_body(200, (WEB / file).read_bytes(), mime)
+            if self.path == "/status":
+                docs = ctx.library.docs.values()
+                return self.send_body(200, dict(demo=is_demo, datasets=ctx.allowed,
+                    model_enabled=bool(ctx.router), documents=sum(d["chunks"] > 0 for d in docs),
+                    blank_pages=sum(len(d["no_text_pages"]) for d in docs),
+                    encoder="BGE-M3" if isinstance(ctx.library.encoder, rag.BGE) else "离线词项"))
+            self.send_body(404, {"error": "not_found"})
+
+        def do_POST(self):
+            if (not self.local() or self.headers.get("Origin") != "http://" + self.headers["Host"]
+                    or self.headers.get_content_type() != "application/json"):
+                return self.send_body(403, {"error": "origin_or_type"})
+            if self.path != "/ask":
+                return self.send_body(404, {"error": "not_found"})
+            try:
+                size = int(self.headers.get("Content-Length", "0"))
+                if not 0 < size <= 8192:
+                    raise ValueError
+                request = json.loads(self.rfile.read(size), object_pairs_hook=unique_keys)
+                turn = Turn.model_validate(request)
+            except (ValueError, RecursionError):
+                return self.send_body(400, {"error": "invalid_turn"})
+            try:
+                self.send_body(200, ask(ctx, turn))
+            except Exception:
+                self.send_body(500, {"error": "request_failed"})
+
+    return HTTPServer(("127.0.0.1", port), Handler)
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--demo", action="store_true")
+    parser.add_argument("--port", type=int, default=8765)
+    args = parser.parse_args()
+    if not 1024 <= args.port <= 65535:
+        parser.error("use port 1024..65535")
+    try:
+        with session(args.demo) as ctx, make_server(ctx, args.port, args.demo) as server:
+            print(f"http://127.0.0.1:{server.server_port}", flush=True)
+            server.serve_forever()
+    except KeyboardInterrupt:
+        pass
+    except Exception:
+        parser.error("startup failed: check local settings, model files, index lock and port")
+
+
+if __name__ == "__main__":
+    main()

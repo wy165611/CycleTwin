@@ -1,0 +1,187 @@
+"""One bounded read-only turn: classify -> plan -> execute -> summarize."""
+from dataclasses import dataclass
+import hashlib
+import json
+from itertools import chain
+import os
+from pathlib import Path
+import stat
+from typing import Annotated, Literal
+
+from pydantic import BaseModel, ConfigDict, Field, TypeAdapter
+
+import pilot_stats
+import sections
+from .model import INTENTS, Intent, Router
+from .rag import Library
+
+Dataset = Annotated[str, Field(pattern=r"^[A-Za-z0-9][A-Za-z0-9_-]{0,47}$")]
+DATASET = TypeAdapter(Dataset)
+MAX_STEPS = 4
+
+
+class Turn(BaseModel):
+    model_config = ConfigDict(extra="forbid", strict=True, str_strip_whitespace=True)
+    question: str = Field(min_length=1, max_length=500)
+    dataset: Dataset | None = None
+    intent: Intent | Literal["auto"] = "auto"
+
+
+class Parameters(BaseModel):
+    model_config = ConfigDict(extra="forbid", strict=True, allow_inf_nan=False)
+    offset_m: float = Field(gt=0)
+    slowdown: float = Field(gt=0, le=1)
+    crossing_rate: float = Field(gt=0, le=1)
+    missing_warn: float = Field(gt=0, le=1)
+
+
+class Result(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    status: Literal["ok", "no_evidence", "unavailable", "not_implemented", "error"]
+    data: dict = Field(default_factory=dict)
+
+
+@dataclass(frozen=True)
+class Context:
+    library: Library
+    root: Path
+    allowed: tuple[str, ...]
+    params: Parameters | None = None
+    router: Router | None = None
+
+    def read(self, dataset, suffix):
+        DATASET.validate_python(dataset)
+        if dataset not in self.allowed or suffix not in (".road.json", ".pilot.jsonl"):
+            raise ValueError("dataset not authorized")
+        parent = os.open(self.root, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
+        try:
+            fd = os.open(dataset + suffix, os.O_RDONLY | os.O_NONBLOCK | os.O_NOFOLLOW, dir_fd=parent)
+        finally:
+            os.close(parent)
+        with os.fdopen(fd, "rb") as stream:
+            meta = os.fstat(fd)
+            if not stat.S_ISREG(meta.st_mode) or meta.st_nlink != 1:
+                raise ValueError("unsafe input")
+            raw = stream.read(16 * 1024 * 1024 + 1)
+        if len(raw) > 16 * 1024 * 1024:
+            raise ValueError("dataset too large")
+        return raw.decode("utf-8-sig"), hashlib.sha256(raw).hexdigest()
+
+
+def retrieve(ctx, turn):
+    citations = ctx.library.search(turn.question)
+    return Result(status="ok" if citations else "no_evidence", data={"citations": citations})
+
+
+def distress(ctx, turn):
+    raw, digest = ctx.read(turn.dataset, ".road.json")
+    request = sections.Request.model_validate(json.loads(raw, object_pairs_hook=sections.unique_keys))
+    if any(d.road_id != request.road.road_id or d.frame_id != request.road.frame_id
+           for d in request.distresses) or len({d.distress_id for d in request.distresses}) != len(request.distresses):
+        raise ValueError("inconsistent road records")
+    items = [dict(id=d.distress_id, kind=d.kind, shape="bbox_proxy" if d.bbox_proxy else "contour",
+                  source=d.source, grade=d.scale.grade) for d in request.distresses]
+    return Result(status="ok", data=dict(road=request.road.road_id, source=request.road.source,
+                                         scenario=request.scenario_id, sha256=digest,
+                                         count=len(items), records=items[:50]))
+
+
+def cycling(ctx, turn):
+    raw, digest = ctx.read(turn.dataset, ".pilot.jsonl")
+    rows = pilot_stats.observations(raw.splitlines())
+    first = next(rows, None)
+    if not first:
+        return Result(status="no_evidence")
+    if first.source == "manual" and not ctx.params:
+        return Result(status="unavailable", data={"reason": "manual_parameters_required"})
+    data = pilot_stats.aggregate(chain([first], rows),
+                                 ctx.params.model_dump() if ctx.params else pilot_stats.DEMO)
+    data["sha256"] = digest
+    return Result(status="ok" if data["cohort"]["included"] else "no_evidence", data=data)
+
+
+def reserved(ctx: Context, turn: Turn) -> Result:
+    return Result(status="not_implemented")
+
+
+TOOLS = {"knowledge": retrieve, "distress": distress, "cycling": cycling,
+         "risk": reserved, "simulation": reserved, "optimization": reserved}
+
+
+def classify(ctx, turn):
+    if turn.intent != "auto":
+        return turn.intent, "explicit"
+    if ctx.router:
+        try:
+            return INTENTS.validate_python(ctx.router.classify(turn.question)), "model"
+        except Exception:
+            return "knowledge", "model_unavailable"
+    for name, words in [
+        ("simulation", ("仿真", "模拟")), ("optimization", ("优化", "预算", "排序")),
+        ("risk", ("风险评估", "事故概率")), ("draft", ("报告", "建议", "草稿")),
+        ("knowledge", ("文献", "规范", "标准", "论文", "依据", "照片", "测速")),
+        ("cycling", ("骑行", "统计", "减速", "越线")),
+        ("distress", ("查询", "病害", "坑槽", "裂缝")),
+    ]:
+        if any(word in turn.question for word in words):
+            return name, "rules"
+    return "knowledge", "rules"
+
+
+def summarize(name, result):
+    if result.status != "ok":
+        return {"no_evidence": "没有找到足够证据，无法作答。",
+                "unavailable": "缺少授权数据或所需参数。",
+                "not_implemented": "该工具尚未实现，未生成计算结果。",
+                "error": "读取或校验失败，请检查本地资料格式和权限。"}[result.status]
+    data = result.data
+    if name == "knowledge":
+        hit = data["citations"][0]
+        return f"最相关的候选原文见《{hit['document']}》第 {hit['page']} 页。请核对版本和适用范围。"
+    if name == "distress":
+        return f"道路 {data['road']} 的输入含 {data['count']} 条病害记录。仅列前 50 条，未作严重度判定。"
+    if name == "cycling":
+        metric = data["metrics"]["crossing"]
+        rate = "不可判定" if metric["rate"] is None else f"{metric['rate']:.2%}"
+        return (f"纳入 {data['cohort']['included']} 人。越线可判定 {metric['denominator']} 人，"
+                f"未知 {metric['unknown']} 人，越线率 {rate}。请同时查看缺失率及上下界。")
+    return data["text"]
+
+
+def draft(steps):
+    lines = ["养护核查草稿 · 仅供人工复核"]
+    for i, (key, result) in enumerate(steps.items(), 1):
+        if result.status != "ok":
+            continue
+        if key == "knowledge":
+            lines.append(f"[{i}] 候选文献 {len(result.data['citations'])} 段，须核对原文适用性。")
+        else:
+            lines.append(f"[{i}] {result.data['source']} · " + summarize(key, result))
+    if len(lines) == 1:
+        return Result(status="no_evidence")
+    lines.append("建议先核实病害轮廓、尺度及观测缺失情况。各项证据未验证关联，不能据此决定施工或安全等级。")
+    return Result(status="ok", data={"text": "\n".join(lines)})
+
+
+def ask(ctx: Context, turn: Turn):
+    intent, routing = classify(ctx, turn)
+    plan = ["knowledge", "distress", "cycling", "draft"] if intent == "draft" else [intent]
+    if len(plan) > MAX_STEPS:
+        raise ValueError("step limit")
+    steps = {}
+    for key in plan:
+        try:
+            if key == "draft":
+                result = draft(steps)
+            elif key in ("distress", "cycling") and turn.dataset not in ctx.allowed:
+                result = Result(status="unavailable", data={"reason": "select_authorized_dataset"})
+            else:
+                result = TOOLS[key](ctx, turn)
+        except FileNotFoundError:
+            result = Result(status="unavailable", data={"reason": "missing_input"})
+        except Exception:
+            result = Result(status="error")
+        steps[key] = result
+    events = [dict(tool=k, **v.model_dump(mode="json")) for k, v in steps.items()]
+    return dict(intent=intent, routing=routing, plan=plan, events=events,
+                answer=summarize(intent, steps[intent]), status=steps[intent].status)
