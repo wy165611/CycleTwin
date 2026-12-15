@@ -2,16 +2,18 @@
 
 在既有授权的 A10 实例上，用预装运行时部署官方 `Qwen/Qwen3-14B-AWQ`，只在远程回环地址启动一个带认证的 OpenAI 兼容服务，供下一阶段使用。未接入 CycleTwin 默认路径，未训练，不构成科研验证。
 
-## 脚本修正（CT-P3-FIX1）与真机状态
+## 脚本修正（CT-P3-FIX1 / FIX2）与真机状态
 
-本轮只改仓库内 `agent/a10/` 的模板与脚本，并做一次只读/合成复测；**没有重启、轮换密钥或改动运行中的服务**。
+本轮只改仓库内 `agent/a10/phase3/` 的模板、脚本与测试；**没有重启、轮换密钥或改动运行中的服务**。
 
 - 仓库修正：
   - `keyfile.py`：启动与验证前校验密钥文件——必须是普通文件（拒绝符号链接、目录、FIFO 等），权限不含组/其他位（0600 或更严），非 root 时属主须为当前账户，内容 32–256 位 `[0-9A-Za-z_-]`、非空或纯空白、仅允许末尾换行；错误信息不回显密钥。
   - `serve.example.sh`：在加载运行时前调用 `keyfile.py`，上述任一不满足即非零退出，不启动 vLLM；密钥只经环境变量注入，脚本不启用 xtrace、不写入 argv。
-  - `verify.py` / `verify.example.sh`：只用标准库，仅连接明确的 `127.0.0.1`（拒绝 `localhost`、其他地址、凭据、路径、查询串）；密钥在进程内读取，不使用代理环境变量、不跟随重定向；逐项断言并在失败时非零退出，只输出删敏 JSON 证据。
-  - `test_verify.py`：标准库离线测试，覆盖 503、状态码正确但数据不符、空/空白/不安全权限/符号链接/目录/非法格式密钥、非回环、代理环境、重定向、全通过，以及坏密钥不触发假 vLLM、好密钥不进 argv；密钥只用虚构值。
-- 真机状态（未改变）：运行中的服务仍是本阶段早先启动的进程（`/mnt/workspace/qwen3-14b/run/server.pid`，01:42:11 CST 启动），其远程 `serve.sh` 早于上述 fail-closed 修正；仓库模板修正需重新部署后才会应用到真机脚本。本次只把新 `verify.py`/`keyfile.py` 复制到 `/mnt/workspace/qwen3-14b/verify-tools/` 用于复测。
+  - `verify.py` / `verify.example.sh`：只用标准库，仅连接明确的 `127.0.0.1`（拒绝 `localhost`、其他地址、凭据、路径、查询串）；密钥在进程内读取，不使用代理环境变量、不跟随重定向。
+  - **CT-P3-FIX2 输出脱敏**：报告只含固定字段与枚举——顶层 `schema`/`utc`/`ok`/`error`/`checks`，校验通过后才出现 `target={host:"127.0.0.1",port}`；每项检查为 `check`、`status`、`ok`、`latency_s`、`error` 以及布尔 `model_listed`/`model_match`/`content_match`。`error` 仅取 `status_mismatch`、`response_too_large`、`invalid_json`、`json_not_object`、`schema_mismatch`、`model_not_listed`、`model_field_mismatch`、`content_mismatch`、`timeout`、`transport_error`；顶层配置错误仅 `invalid_target`、`key_rejected`。**不输出原始响应体/片段、模型 ID 列表、答案文本或输入 URL**（校验失败时不回显 URL）。
+  - **结构错误与上限**：响应最多读取 64 KiB，超限为 `response_too_large`；非 JSON、非对象 JSON、字段结构不符均为显式失败并非零退出。请求体与比较规则保持（`model`、`messages`、`max_tokens`、`temperature:0`、`chat_template_kwargs.enable_thinking=false`，比较模型别名与预期内容）。
+  - `test_verify.py`：标准库离线测试（20 项），覆盖 503、状态码正确但数据不符、非对象 JSON、非法 JSON、结构不符、超限响应、超时、空/空白/不安全权限/符号链接/目录/非法格式密钥、非回环、带凭据 URL 不回显、代理环境、重定向、全通过，以及坏密钥不触发假 vLLM、好密钥不进 argv；用虚构响应与标记断言 stdout/stderr 不含原始内容；密钥只用虚构值。
+- 真机状态（未改变）：运行中的服务仍是本阶段早先启动的进程（`/mnt/workspace/qwen3-14b/run/server.pid`，01:42:11 CST 启动）；CT-P3-FIX2 未改 A10 上的服务或脚本，也未重新部署。FIX1 时复制到 `/mnt/workspace/qwen3-14b/verify-tools/` 的旧版 `verify.py` 只用于当时的复测，本轮未更新该副本。
 
 ## 预检（实跑，只读）
 
@@ -46,10 +48,10 @@ CT_P3_KEY_FILE=/path/to/key python3 agent/a10/phase3/verify.py --base http://127
 # 或包装脚本：CT_P3_KEY_FILE=... bash agent/a10/phase3/verify.example.sh
 ```
 
-逐项断言：`/health` 200、未认证 `/v1/models` 401、错误密钥 401、认证 `/v1/models` 200 且包含 `ct-candidate`、`/v1/chat/completions` 200 且模型别名与预期内容匹配；失败非零退出，只输出删敏 JSON。
+逐项断言：`/health` 200、未认证 `/v1/models` 401、错误密钥 401、认证 `/v1/models` 200 且包含预期模型别名、`/v1/chat/completions` 200 且模型别名与预期内容匹配；失败非零退出，只输出上节所述固定字段/枚举 JSON（不回显响应文本、模型列表、答案或 URL）。
 
 - 首轮部署实跑：`/health` 200；未认证 `/v1/models` 401；错误密钥 401；认证 `/v1/models` 200（`ct-candidate`，`max_model_len` 1024）；chat（`enable_thinking=false`）：「只回答一个数字：2+2等于几？」→ `4`（0.08 s）；「列出三个质数，用逗号分隔。」→ `2, 3, 5`（0.16 s）。版本指纹 `vllm-0.27.1-03ed973d`。
-- CT-P3-FIX1 复测（新 `verify.py`，2026-12-15T18:27:51Z）：health 200 → 未认证 401 → 错误密钥 401 → 认证 models 200（`ct-candidate`）→ chat 200（问题「只回答整数：17+24等于几？」，答案 `41`，0.065 s）；退出码 0，服务未重启、密钥未轮换。
+- CT-P3-FIX1 复测（2026-12-15T18:27:51Z，由当时的旧版 `verify.py` 生成，含模型标签/答案字段；当前脚本已改为只输出布尔与枚举）：health 200 → 未认证 401 → 错误密钥 401 → 认证 models 200 → chat 200（问题「只回答整数：17+24等于几？」，答案 `41`，0.065 s）；退出码 0，服务未重启、密钥未轮换。
 
 离线测试：
 
