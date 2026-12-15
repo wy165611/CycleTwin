@@ -9,10 +9,41 @@ CLAUSE = re.compile(r"(?m)^[ \t]*(" + NUMBER + r")(?![\d.])[ \t]*")
 ASKED = re.compile(r"(?<![\d.])第?(" + NUMBER + r")(?![\d.])条?")
 COMMENT = re.compile(r"(?m)^[ \t]*条[ \t]*文[ \t]*说[ \t]*明(?:[ \t]*$|[：:])")
 DIRECTIVE = re.compile("应|宜|不得|严禁|必须|可采用|可设置")
+GLUE = re.compile("[的地得之其时处者]")
+EQUIVALENT = {"次序": "顺序", "需要": "应", "要": "应", "须": "应"}
+EQUIVALENT_RE = re.compile("|".join(sorted(EQUIVALENT, key=len, reverse=True)))
+# Question phrasing may drop a short qualifier the clause states, e.g. a category
+# noun against the specific item. Allow insertion, never substitution.
+INSERTED = 3
 
 
 def compact(text):
     return re.sub(r"\s+", "", normalize("NFKC", text).lower())
+
+
+def canonical(text):
+    """Fold function words and equivalent duty wording for term comparison only."""
+    return EQUIVALENT_RE.sub(lambda word: EQUIVALENT[word[0]], GLUE.sub("", text))
+
+
+def contains(term, body):
+    """Exact substring, or a short insertion inside a term of four or more characters."""
+    if term in body:
+        return True
+    if len(term) < 4:
+        return False
+    start = None
+    position = 0
+    for character in term:
+        found = body.find(character, position)
+        if found < 0:
+            return False
+        if start is None:
+            start = found
+        elif found - start + 1 > len(term) + INSERTED:
+            return False
+        position = found + 1
+    return True
 
 
 def active_pages(library):
@@ -66,8 +97,9 @@ def supports(query, text):
     # Split only grammatical scaffolding. Keep content, negation, units and conditions.
     parts = re.split(r"[,。:、?《》]|有何规定|多少|什么|哪一侧|怎样|如何|是否|"
                      r"上限|下限|建议|按照|要求|关于|遵循|位于|规定|能否|的|与|是|对|应|时|吗", q)
-    terms = [part for part in parts if part]
-    return sum(map(len, terms)) >= 4 and all(part in body for part in terms)
+    terms = [canonical(part) for part in parts if part]
+    body = canonical(body)
+    return sum(map(len, terms)) >= 4 and all(contains(term, body) for term in terms)
 
 
 def select(library, question, hits):

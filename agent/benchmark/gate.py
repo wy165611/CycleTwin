@@ -14,7 +14,7 @@ from agent.benchmark.run import SOURCES, prepare, require
 from agent.server import make_server, session
 
 
-def replay(ctx, corpus, review=False):
+def replay(ctx, corpus, review=False, suite=None):
     prepare(corpus, download=False)
     docs = ctx.library.docs
     require(set(docs) == {k + ".pdf" for k in SOURCES}, "use a dedicated four-file index")
@@ -24,7 +24,7 @@ def replay(ctx, corpus, review=False):
         require(docs[name]["sha256"] == entry["sha256"], "unexpected index revision")
         pages[name] = [p.extract_text() for p in PdfReader(corpus / name).pages]
     rows = {}
-    with Path(__file__).with_name("evidence.psv").open(encoding="utf8") as stream:
+    with Path(suite or Path(__file__).with_name("evidence.psv")).open(encoding="utf8") as stream:
         cases = list(csv.DictReader(stream, delimiter="|"))
     with make_server(ctx, 0, False) as server:
         url = f"http://127.0.0.1:{server.server_port}"
@@ -64,7 +64,9 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("corpus", type=Path)
     parser.add_argument("--review", action="store_true", help="local only: show first excerpt on stderr")
+    parser.add_argument("--questions", type=Path,
+                        help="question set in the frozen id|document|page|anchor|question|reference form")
     args = parser.parse_args()
     with session(False) as ctx:
         require(not ctx.allowed and ctx.router is None, "disable datasets and model routing")
-        print(json.dumps(replay(ctx, args.corpus, args.review), sort_keys=True))
+        print(json.dumps(replay(ctx, args.corpus, args.review, args.questions), sort_keys=True))

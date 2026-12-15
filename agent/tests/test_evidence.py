@@ -3,6 +3,7 @@ import pytest
 pytest.importorskip("qdrant_client", reason="Install agent/requirements.txt for Agent tests")
 
 from agent.core import Context, Turn, ask
+from agent.evidence import contains
 from agent.rag import Lexical, Library
 
 
@@ -13,6 +14,25 @@ def ctx(tmp_path, monkeypatch):
     monkeypatch.setattr("agent.rag.chunks", lambda raw: (
         [dict(page=i, start=0, text=t) for i, t in enumerate(pages, 1)], []))
     pdf = tmp_path / "fixture.pdf"
+    pdf.write_bytes(b"synthetic")
+    db = Library(tmp_path / "index", Lexical())
+    try:
+        db.ingest(pdf)
+        yield Context(db, tmp_path, ())
+    finally:
+        db.close()
+
+
+@pytest.fixture
+def paraphrase(tmp_path, monkeypatch):
+    pages = ["测试标准\n3.1.2 分隔带内的绿篱高度不宜小于 0.8m。\n"
+             "3.1.3 阻车桩应设置夜间反光标记。\n"
+             "3.1.4 路口通行空间的分配应按照行人、非机动车的优先次序。\n"
+             "3.1.5 树池边框的内距不宜小于 1.2m。",
+             "条 文 说 明\n3.1.6 分隔带内的绿篱高度应为 1.5m。"]
+    monkeypatch.setattr("agent.rag.chunks", lambda raw: (
+        [dict(page=i, start=0, text=t) for i, t in enumerate(pages, 1)], []))
+    pdf = tmp_path / "paraphrase.pdf"
     pdf.write_bytes(b"synthetic")
     db = Library(tmp_path / "index", Lexical())
     try:
@@ -41,3 +61,36 @@ def test_fail_closed(ctx, query):
     assert result["events"][0]["data"]["citations"] == []
     if query.startswith("1.2.5"):
         assert "说明" in result["answer"]
+
+
+@pytest.mark.parametrize("query,clause", [
+    ("第 3.1.2 条分隔带内绿篱高度不宜小于多少？", "3.1.2"),
+    ("第 3.1.3 条阻车桩要设置夜间反光标记吗？", "3.1.3"),
+    ("第 3.1.4 条路口通行空间的分配应按照什么优先顺序？", "3.1.4"),
+    ("第 3.1.5 条树池边框内距不宜小于多少？", "3.1.5"),
+])
+def test_paraphrase_keeps_body(paraphrase, query, clause):
+    result = ask(paraphrase, Turn(question=query))
+    ref, = result["events"][0]["data"]["citations"]
+    assert result["status"] == "ok" and ref["page"] == 1 and ref["quote"].startswith(clause)
+
+
+@pytest.mark.parametrize("query", [
+    "第 3.1.2 条分隔带内的绿篱高度不宜大于多少？",
+    "第 3.1.6 条分隔带内的绿篱高度应是多少？",
+])
+def test_paraphrase_does_not_widen_evidence(paraphrase, query):
+    result = ask(paraphrase, Turn(question=query))
+    assert result["status"] == "no_evidence"
+    assert result["events"][0]["data"]["citations"] == []
+    if "3.1.6" in query:
+        assert "说明" in result["answer"]
+
+
+def test_contains_bounds():
+    assert contains("路面标识", "路面自行车标识")
+    assert contains("绿篱高度不宜小于", "绿篱高度不宜小于 0.8m")
+    assert not contains("绿篱高度不宜大于", "绿篱高度不宜小于")
+    assert contains("绿篱高度", "绿篱高度")  # short terms still match exactly
+    assert not contains("甲乙丙", "甲乙一丙")
+    assert not contains("甲乙丙丁", "甲乙一二三四丙丁")

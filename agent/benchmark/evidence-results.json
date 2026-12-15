@@ -44,8 +44,8 @@
     }
   },
   "lex-after": {
-    "sha256": "9d75b3f9efac48d185d8194686f170f18bc57c6d585ad7e0dcbe022468398978",
-    "first_supported": ["P02", "P03", "P05", "P07"],
+    "sha256": "25cf299740d93b09aec8e98054e7412b1df9a6bbdf6d407697658bac6b3dde99",
+    "first_supported": ["P01", "P02", "P03", "P04", "P05", "P06", "P07", "P08"],
     "cases": {
       "N01": {"citations": [], "reason": "commentary", "status": "no_evidence"},
       "N02": {"citations": [], "reason": "commentary", "status": "no_evidence"},
@@ -55,14 +55,14 @@
       "N06": {"citations": [], "reason": "insufficient", "status": "no_evidence"},
       "N07": {"citations": [], "reason": "insufficient", "status": "no_evidence"},
       "N08": {"citations": [], "reason": "body_required", "status": "no_evidence"},
-      "P01": {"citations": [], "reason": "body_required", "status": "no_evidence"},
+      "P01": {"citations": [["beijing.pdf", 19, 674, 54, "f7b3d7016e465361600a1f57e895ed6b2f9085c8e1f5c87c85dbaad1cf843597"]], "reason": "body", "status": "ok"},
       "P02": {"citations": [["beijing.pdf", 24, 340, 29, "e9ec18f00d39d0bfed0b870330141695e8e016baab822b2ca173fcfc23f94b89"]], "reason": "body", "status": "ok"},
       "P03": {"citations": [["beijing.pdf", 24, 722, 51, "84c49629ccfa8f7291132fb0d15f805972e4fdfba13d0ab3d3b76fb2ed7e977b"]], "reason": "body", "status": "ok"},
-      "P04": {"citations": [], "reason": "insufficient", "status": "no_evidence"},
+      "P04": {"citations": [["beijing.pdf", 26, 164, 40, "039b3d8590e4020bc3c47a524925cbd01f726ab4bf2d3e7e93256dbef1fdbc6e"]], "reason": "body", "status": "ok"},
       "P05": {"citations": [["beijing.pdf", 29, 777, 46, "25069024a9b7f70c4fec1f791d143c0bad9e12f410c1c2935fb26ab2db634484"]], "reason": "body", "status": "ok"},
-      "P06": {"citations": [], "reason": "insufficient", "status": "no_evidence"},
+      "P06": {"citations": [["beijing.pdf", 31, 30, 30, "b7ba027d50c022001455dfe4a74026ab44a641416742219e250b78e902453d2b"]], "reason": "body", "status": "ok"},
       "P07": {"citations": [["beijing.pdf", 37, 603, 23, "bc691fe0f203a7453c998a04cdea608720639caf6e57256902cd6c6ea4adb6da"]], "reason": "body", "status": "ok"},
-      "P08": {"citations": [], "reason": "insufficient", "status": "no_evidence"}
+      "P08": {"citations": [["beijing.pdf", 40, 177, 35, "27fb701c96a8402f38f6be8f020e5d3d6ce66c56470b546a807265cbda943b05"]], "reason": "body", "status": "ok"}
     }
   },
   "dense-after": {
