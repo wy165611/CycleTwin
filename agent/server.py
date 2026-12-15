@@ -31,7 +31,7 @@ def demo(root):
     pdfmetrics.registerFont(UnicodeCIDFont("STSong-Light"))
     pdf = Canvas(str(path), invariant=True)
     for text in ("合成演示资料。此文档只供离线软件测试。",
-                 "合成示例：巡检照片用于标注可见病害。骑行速度应另用连续视频核对。"):
+                 "合成示例：巡检照片不能用于骑行测速，应另用连续视频核对。"):
         pdf.setFont("STSong-Light", 14)
         pdf.drawString(24, 700, text)
         pdf.showPage()

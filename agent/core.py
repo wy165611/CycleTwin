@@ -14,6 +14,7 @@ import pilot_stats
 import sections
 from .model import INTENTS, Intent, Router, RejectedCall
 from .rag import Library
+from .evidence import ASKED, compact, select
 
 Dataset = Annotated[str, Field(pattern=r"^[A-Za-z0-9][A-Za-z0-9_-]{0,47}$")]
 DATASET = TypeAdapter(Dataset)
@@ -74,8 +75,10 @@ class Context:
 
 
 def retrieve(ctx, turn):
-    citations = ctx.library.search(turn.question)
-    return Result(status="ok" if citations else "no_evidence", data={"citations": citations})
+    hits = ctx.library.search(turn.question)
+    citations, reason = select(ctx.library, turn.question, hits)
+    return Result(status="ok" if citations else "no_evidence",
+                  data={"citations": citations, "reason": reason})
 
 
 def distress(ctx, turn):
@@ -116,6 +119,8 @@ TOOLS = {"knowledge": retrieve, "distress": distress, "cycling": cycling,
 def classify(ctx, turn):
     if turn.intent != "auto":
         return turn.intent, "explicit"
+    if ASKED.search(compact(turn.question)) or any(w in turn.question for w in ("条文", "规范", "标准")):
+        return "knowledge", "rules"
     if ctx.router:
         try:
             return INTENTS.validate_python(ctx.router.classify(turn.question)), "model"
@@ -136,6 +141,11 @@ def classify(ctx, turn):
 
 
 def summarize(name, result):
+    if name == "knowledge" and result.status == "no_evidence":
+        message = "没有足够依据。"
+        if result.data["reason"] in ("body_required", "commentary"):
+            message += "未确认匹配的条文正文，条文说明或目录不能代替正文。"
+        return message
     if result.status != "ok":
         return {"no_evidence": "没有找到足够证据，无法作答。",
                 "unavailable": "缺少授权数据或所需参数。",
@@ -144,7 +154,7 @@ def summarize(name, result):
     data = result.data
     if name == "knowledge":
         hit = data["citations"][0]
-        return f"最相关的候选原文见《{hit['document']}》第 {hit['page']} 页。请核对版本和适用范围。"
+        return f"原文摘录见《{hit['document']}》第 {hit['page']} 页。请核对适用范围，未经模型验证。"
     if name == "distress":
         return f"道路 {data['road']} 的输入含 {data['count']} 条病害记录。仅列前 50 条，未作严重度判定。"
     if name == "cycling":
@@ -161,7 +171,7 @@ def draft(steps):
         if result.status != "ok":
             continue
         if key == "knowledge":
-            lines.append(f"[{i}] 候选文献 {len(result.data['citations'])} 段，须核对原文适用性。")
+            lines.append(f"[{i}] 原文摘录 {len(result.data['citations'])} 段，须核对原文适用性。")
         else:
             lines.append(f"[{i}] {result.data['source']} · " + summarize(key, result))
     if len(lines) == 1:

@@ -37,7 +37,7 @@ def check(browser, width):
     fits()
     panel, data = submit("巡检照片")
     ref = data["events"][0]["data"]["citations"][0]
-    expect(panel.locator("blockquote b").first).to_have_text(ref["document"] + " · PDF 第 2 页")
+    expect(panel.locator("blockquote b").first).to_have_text("原文摘录 · " + ref["document"] + " · PDF 第 2 页")
     expect(panel.locator("blockquote div").first).to_have_text(ref["quote"])
     assert submit("再查一次")[1]["routing"] == "context"
     other = page.context.new_page()

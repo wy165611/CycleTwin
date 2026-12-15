@@ -65,9 +65,12 @@ function display(panel, result) {
   add(panel, 'div', result.answer, 'answer');
   if (result.plan.length) add(panel, 'p', '计划  ' + result.plan.map(k => labels[k]).join(' → '));
   result.events.forEach(({tool, status, data}, i) => {
-    if (tool === 'knowledge') for (const ref of data.citations || []) {
+    if (tool === 'knowledge' && status === 'no_evidence' && result.intent !== 'knowledge') {
+      add(panel, 'p', '文献检索没有足够依据，未引用原文。');
+    }
+    if (tool === 'knowledge' && status === 'ok') for (const ref of data.citations || []) {
       const quote = add(panel, 'blockquote');
-      add(quote,'b',ref.document + ' · PDF 第 ' + ref.page + ' 页');
+      add(quote,'b','原文摘录 · ' + ref.document + ' · PDF 第 ' + ref.page + ' 页');
       add(quote,'div',ref.quote);
       add(quote,'small','页内字符 ' + ref.start + ' · SHA-256 ' + ref.sha256.slice(0,12));
     }
