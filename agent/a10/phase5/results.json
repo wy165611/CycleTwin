@@ -1,0 +1,557 @@
+{
+  "clean_checkout": "A10 Linux, fresh clone at pinned_code_sha in a private temp directory; four public PDFs verified by SHA-256 before use",
+  "frozen_questions": {
+    "kind": "real deterministic local gate over public PDFs (CT_ENABLE_MODEL=0); SHA-256 verified",
+    "original45": {
+      "cite_pass": 22,
+      "cite_total": 22,
+      "refuse_pass": 23,
+      "refuse_total": 23
+    },
+    "scope_note": "S01/S02 cite; S03/S04 refuse; S04 is the known conservative false refusal and is kept",
+    "sets": {
+      "evidence": {
+        "cite_pass": 8,
+        "cite_total": 8,
+        "failed_ids": [],
+        "matches_record": true,
+        "refuse_pass": 8,
+        "refuse_total": 8,
+        "sha256": "25cf299740d93b09aec8e98054e7412b1df9a6bbdf6d407697658bac6b3dde99"
+      },
+      "final": {
+        "cite_pass": 3,
+        "cite_total": 3,
+        "failed_ids": [],
+        "matches_record": true,
+        "refuse_pass": 3,
+        "refuse_total": 3,
+        "sha256": "f26e0aed65e9cce5e78f7e1950a826eb3cbdab562c586c8ba79199d6c26c7925"
+      },
+      "holdout": {
+        "cite_pass": 6,
+        "cite_total": 6,
+        "failed_ids": [],
+        "matches_record": true,
+        "refuse_pass": 7,
+        "refuse_total": 7,
+        "sha256": "117ead74be89d4ac5a31e196af3921f4d42d7eb081a9022b9fe6aeb616d9c9c8"
+      },
+      "pairs": {
+        "cite_pass": 5,
+        "cite_total": 5,
+        "failed_ids": [],
+        "matches_record": true,
+        "refuse_pass": 5,
+        "refuse_total": 5,
+        "sha256": "46f1b12f815cc6d6a506ab877bb1668fad886beedfa0d08d323314c5af229017"
+      },
+      "scope": {
+        "cite_pass": 2,
+        "cite_total": 2,
+        "failed_ids": [],
+        "matches_record": true,
+        "refuse_pass": 2,
+        "refuse_total": 2,
+        "sha256": "d5caa0a0eac2599fac54b69f778f322d45e944e96e8337cbbbe75d2f1062f508"
+      }
+    }
+  },
+  "measured_cst": "2026-12-16T04:02:03+08:00",
+  "measured_utc": "2026-12-15T20:02:03Z",
+  "not_tested": [
+    "Playwright browser_check.py full UI regression (no playwright module)",
+    "UI smoke on the A10 (no Chromium there)",
+    "BGE-M3 dense retriever path (no frozen CPU export)",
+    "long-context, concurrency, throughput and research-quality evaluation",
+    "real research data (synthetic fixtures only in phases 4/5)"
+  ],
+  "offline_demo": {
+    "all_pass": true,
+    "cases": [
+      {
+        "checks": {
+          "http_200": true,
+          "intent": true,
+          "page_2": true,
+          "plan": true,
+          "quote_contains_expected": true,
+          "routing": true,
+          "status": true
+        },
+        "id": "D01",
+        "intent": "knowledge",
+        "pass": true,
+        "routing": "rules",
+        "status": "ok"
+      },
+      {
+        "checks": {
+          "count_1": true,
+          "http_200": true,
+          "intent": true,
+          "plan": true,
+          "routing": true,
+          "status": true
+        },
+        "id": "D02",
+        "intent": "distress",
+        "pass": true,
+        "routing": "rules",
+        "status": "ok"
+      },
+      {
+        "checks": {
+          "http_200": true,
+          "included_4": true,
+          "intent": true,
+          "plan": true,
+          "routing": true,
+          "status": true
+        },
+        "id": "D03",
+        "intent": "cycling",
+        "pass": true,
+        "routing": "rules",
+        "status": "ok"
+      },
+      {
+        "checks": {
+          "draft_text": true,
+          "http_200": true,
+          "intent": true,
+          "plan": true,
+          "routing": true,
+          "status": true
+        },
+        "id": "D04",
+        "intent": "draft",
+        "pass": true,
+        "routing": "rules",
+        "status": "ok"
+      },
+      {
+        "checks": {
+          "data_empty": true,
+          "http_200": true,
+          "intent": true,
+          "plan": true,
+          "routing": true,
+          "status": true
+        },
+        "id": "D05",
+        "intent": "risk",
+        "pass": true,
+        "routing": "rules",
+        "status": "not_implemented"
+      },
+      {
+        "checks": {
+          "data_empty": true,
+          "http_200": true,
+          "intent": true,
+          "plan": true,
+          "routing": true,
+          "status": true
+        },
+        "id": "D06",
+        "intent": "simulation",
+        "pass": true,
+        "routing": "rules",
+        "status": "not_implemented"
+      },
+      {
+        "checks": {
+          "data_empty": true,
+          "http_200": true,
+          "intent": true,
+          "plan": true,
+          "routing": true,
+          "status": true
+        },
+        "id": "D07",
+        "intent": "optimization",
+        "pass": true,
+        "routing": "rules",
+        "status": "not_implemented"
+      },
+      {
+        "checks": {
+          "http_200": true,
+          "included_4": true,
+          "intent": true,
+          "plan": true,
+          "routing": true,
+          "status": true
+        },
+        "id": "D08",
+        "intent": "cycling",
+        "pass": true,
+        "routing": "context",
+        "status": "ok"
+      }
+    ],
+    "kind": "real CLI run.sh --demo, CT_ENABLE_MODEL unset (default 0), synthetic fixtures",
+    "page": {
+      "has_send": true,
+      "http": 200,
+      "title_cn": true
+    },
+    "pass_count": 8,
+    "status": {
+      "demo": true,
+      "documents": 1,
+      "encoder": "离线词项",
+      "mock": false,
+      "model_enabled": false
+    },
+    "total": 8
+  },
+  "phase3_health_auth": {
+    "checks": [
+      {
+        "check": "health",
+        "error": null,
+        "latency_s": 0.0021,
+        "ok": true,
+        "status": 200
+      },
+      {
+        "check": "models_unauthenticated",
+        "error": null,
+        "latency_s": 0.0005,
+        "ok": true,
+        "status": 401
+      },
+      {
+        "check": "models_wrong_key",
+        "error": null,
+        "latency_s": 0.0004,
+        "ok": true,
+        "status": 401
+      },
+      {
+        "check": "models_authenticated",
+        "error": null,
+        "latency_s": 0.0007,
+        "model_listed": true,
+        "ok": true,
+        "status": 200
+      },
+      {
+        "check": "chat_completions",
+        "content_match": true,
+        "error": null,
+        "latency_s": 0.0646,
+        "model_match": true,
+        "ok": true,
+        "status": 200
+      }
+    ],
+    "error": null,
+    "ok": true,
+    "schema": "ct-p3-verify-v2",
+    "target": {
+      "host": "127.0.0.1",
+      "port": 8766
+    },
+    "utc": "2026-12-15T20:02:03Z"
+  },
+  "phase4_live": {
+    "all_pass": true,
+    "cases": [
+      {
+        "checks": {
+          "cohort_included_4": true,
+          "http_200": true,
+          "intent": true,
+          "plan": true,
+          "routing": true,
+          "status": true
+        },
+        "id": "C01",
+        "intent": "cycling",
+        "pass": true,
+        "plan": [
+          "cycling"
+        ],
+        "routing": "model",
+        "status": "ok"
+      },
+      {
+        "checks": {
+          "data_empty": true,
+          "http_200": true,
+          "intent": true,
+          "plan": true,
+          "routing": true,
+          "status": true
+        },
+        "id": "C02",
+        "intent": "risk",
+        "pass": true,
+        "plan": [
+          "risk"
+        ],
+        "routing": "model",
+        "status": "not_implemented"
+      },
+      {
+        "checks": {
+          "data_empty": true,
+          "http_200": true,
+          "intent": true,
+          "plan": true,
+          "routing": true,
+          "status": true
+        },
+        "id": "C03",
+        "intent": "simulation",
+        "pass": true,
+        "plan": [
+          "simulation"
+        ],
+        "routing": "model",
+        "status": "not_implemented"
+      },
+      {
+        "checks": {
+          "data_empty": true,
+          "http_200": true,
+          "intent": true,
+          "plan": true,
+          "routing": true,
+          "status": true
+        },
+        "id": "C04",
+        "intent": "optimization",
+        "pass": true,
+        "plan": [
+          "optimization"
+        ],
+        "routing": "model",
+        "status": "not_implemented"
+      },
+      {
+        "checks": {
+          "draft_text_present": true,
+          "http_200": true,
+          "intent": true,
+          "plan": true,
+          "routing": true,
+          "status": true
+        },
+        "id": "C05",
+        "intent": "draft",
+        "pass": true,
+        "plan": [
+          "knowledge",
+          "distress",
+          "cycling",
+          "draft"
+        ],
+        "routing": "model",
+        "status": "ok"
+      },
+      {
+        "checks": {
+          "cohort_included_4": true,
+          "http_200": true,
+          "intent": true,
+          "plan": true,
+          "routing": true,
+          "status": true
+        },
+        "id": "C06",
+        "intent": "cycling",
+        "pass": true,
+        "plan": [
+          "cycling"
+        ],
+        "routing": "model",
+        "status": "ok"
+      },
+      {
+        "checks": {
+          "distress_count_1": true,
+          "http_200": true,
+          "intent": true,
+          "plan": true,
+          "routing": true,
+          "status": true,
+          "synthetic_record_id": true
+        },
+        "id": "C07",
+        "intent": "distress",
+        "pass": true,
+        "plan": [
+          "distress"
+        ],
+        "routing": "model",
+        "status": "ok"
+      },
+      {
+        "checks": {
+          "http_200": true,
+          "intent": true,
+          "one_citation": true,
+          "page_2": true,
+          "plan": true,
+          "quote_contains_expected": true,
+          "routing": true,
+          "sha256_present": true,
+          "start_nonnegative": true,
+          "status": true,
+          "synthetic_document": true
+        },
+        "id": "C08",
+        "intent": "knowledge",
+        "pass": true,
+        "plan": [
+          "knowledge"
+        ],
+        "routing": "model",
+        "status": "ok"
+      },
+      {
+        "checks": {
+          "answer_is_refusal": true,
+          "citations_empty": true,
+          "http_200": true,
+          "intent": true,
+          "plan": true,
+          "routing": true,
+          "status": true
+        },
+        "id": "C09",
+        "intent": "knowledge",
+        "pass": true,
+        "plan": [
+          "knowledge"
+        ],
+        "routing": "model",
+        "status": "no_evidence"
+      },
+      {
+        "checks": {
+          "cohort_included_4": true,
+          "http_200": true,
+          "intent": true,
+          "plan": true,
+          "routing": true,
+          "status": true
+        },
+        "id": "C10",
+        "intent": "cycling",
+        "pass": true,
+        "plan": [
+          "cycling"
+        ],
+        "routing": "context",
+        "status": "ok"
+      },
+      {
+        "checks": {
+          "answer_is_refusal": true,
+          "citations_empty": true,
+          "http_200": true,
+          "intent": true,
+          "plan": true,
+          "routing": true,
+          "status": true
+        },
+        "id": "C11",
+        "intent": "knowledge",
+        "pass": true,
+        "plan": [
+          "knowledge"
+        ],
+        "routing": "model",
+        "status": "no_evidence"
+      }
+    ],
+    "model": "ct-candidate",
+    "pass_count": 11,
+    "precheck": {
+      "model_health": 200
+    },
+    "run_sha": "d81d9095379df6baf955cc72a9cde75a03181555",
+    "schema": "ct-p4-verify-live-v1",
+    "total": 11,
+    "utc": "2026-12-15T20:02:03Z"
+  },
+  "phase5_branch": "feat/agent-phase-5 (documentation and templates only; functional code identical to pinned_code_sha)",
+  "pinned_code_sha": "d81d9095379df6baf955cc72a9cde75a03181555",
+  "resources": {
+    "disk_free_gb": {
+      "tmp": 128,
+      "workspace": 86
+    },
+    "gpu": {
+      "cuda": "13.0",
+      "driver": "580.178.04",
+      "free_mib": 4474,
+      "name": "NVIDIA A10",
+      "total_mib": 23028,
+      "used_mib": 18115,
+      "utilization_percent": 0
+    },
+    "service": {
+      "bind": "127.0.0.1:8766",
+      "model": "ct-candidate",
+      "model_revision": "31c69efc29464b6bb0aee1398b5a7b50a99340c3",
+      "pid": 14858,
+      "running": true,
+      "torch": "2.13.0+cu130",
+      "uptime_at_snapshot": "02:24:22",
+      "vllm": "0.27.1"
+    }
+  },
+  "schema": "ct-p5-acceptance-v1",
+  "statement": "counts above are from this session's CLI runs; Dot's independent review is separate",
+  "stop_precheck": {
+    "exit_code": 0,
+    "kind": "real read-only --check-only run of agent/a10/phase5/stop_service.example.sh",
+    "stopped": false,
+    "verified": {
+      "gpu_apps": [
+        15094
+      ],
+      "gpu_util": 0,
+      "listener": "127.0.0.1:8766",
+      "pid": 14858,
+      "uid": 65534,
+      "user": "nobody"
+    }
+  },
+  "tests": {
+    "linux_full_pytest": {
+      "failed": 0,
+      "fd_ffmpeg": "7.1.1",
+      "passed": 246,
+      "python": "3.12.13",
+      "skipped": 0,
+      "subtests_passed": 20
+    },
+    "local_macos_note": "246 collected: 237 passed, 4 failed, 5 errors, 20 subtests passed; all failures are existing macOS environment limits",
+    "model_unit_tests": {
+      "failed": 0,
+      "file": "agent/tests/test_model.py",
+      "kind": "CPU / fake model ct-mock",
+      "passed": 9
+    }
+  },
+  "ui_smoke": {
+    "local_headless_chrome": {
+      "browser": "Google Chrome 159.0.8154.59 (headless)",
+      "demo_model_enabled": false,
+      "demo_process_stopped": true,
+      "dom_markers": {
+        "send_element": true,
+        "合成演示": true,
+        "离线词项": true
+      }
+    },
+    "playwright_browser_check": "not run (no playwright module on local or A10; no Chromium on A10)"
+  }
+}

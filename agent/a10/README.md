@@ -25,4 +25,4 @@ CT_CONTEXT=1024 CT_MEMORY_FRACTION=0.5 bash agent/a10/plan.sh
 3. 核对监听地址。检查 /health 返回 200，未认证 /v1/models 被拒，认证后模型别名应为 ct-candidate。客户端 CT_BASE_URL 指向回环的 /v1。只用合成问题检查超时、输出格式、思考标记、工具模式和令牌上限，禁止传入私件。当前通用分类器要求纯意图字符串，模拟工具协议通过不代表真实模型可直接接入。
 4. 遇到认证失败、显存不足、超时或超预算即停。切回 CT_ENABLE_MODEL=0 并重启助手，停止候选进程和隧道，回退已核验版本并撤销临时密钥。由责任人从云控制台关停或释放计费实例，核查磁盘、快照、IP 等残余计费项与账单，记录时间和凭据编号（不留秘密）。结束进程不等于停止云计费。
 
-阶段三的实际部署、验证与停止步骤见 [phase3/README.md](phase3/README.md)。阶段四的 Qwen 真机联测见 [phase4/README.md](phase4/README.md)。
+阶段三的实际部署、验证与停止步骤见 [phase3/README.md](phase3/README.md)。阶段四的 Qwen 真机联测见 [phase4/README.md](phase4/README.md)。阶段五的最终交接、验收与安全收尾见 [../HANDOVER.md](../HANDOVER.md) 与 [phase5/](phase5/)。
