@@ -4,6 +4,8 @@ from collections import Counter
 from hashlib import file_digest, sha256
 from io import BytesIO
 import json
+import logging
+import warnings
 import os
 from pathlib import Path
 import re
@@ -11,6 +13,13 @@ from uuid import NAMESPACE_URL, uuid5
 
 from pypdf import PdfReader
 from qdrant_client import QdrantClient, models as q
+
+
+MAX_PDF_BYTES = 16 * 1024 * 1024
+
+
+class PDFTooLarge(ValueError):
+    pass
 
 
 class Lexical:
@@ -100,7 +109,10 @@ class Library:
     def ingest(self, path):
         if path.is_symlink() or not path.is_file() or path.suffix.lower() != ".pdf":
             raise ValueError("expected a local PDF")
-        raw = path.read_bytes()
+        with path.open("rb") as stream:
+            raw = stream.read(MAX_PDF_BYTES + 1)
+        if len(raw) > MAX_PDF_BYTES:
+            raise PDFTooLarge("PDF exceeds size limit")
         digest = sha256(raw).hexdigest()
         old = self.docs.get(path.name)
         if old and old["sha256"] == digest:
@@ -149,15 +161,33 @@ def configured():
     return Library(os.environ["CT_INDEX"], BGE(weights) if weights else Lexical())
 
 
-if __name__ == "__main__":
+def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("pdf", type=Path, nargs="+")
     args = parser.parse_args()
     if not os.getenv("CT_INDEX"):
         parser.error("set CT_INDEX to a private index directory")
-    library = configured()
+    # CLI only. PDF parser diagnostics may include excerpts of untrusted bytes.
+    logging.disable(logging.CRITICAL)
+    warnings.simplefilter("ignore")
+    failed = False
     try:
-        for pdf in args.pdf:
-            print(json.dumps(dict(document=pdf.name, **library.ingest(pdf))))
-    finally:
-        library.close()
+        library = configured()
+        try:
+            for index, pdf in enumerate(args.pdf, 1):
+                try:
+                    result = dict(document=pdf.name, **library.ingest(pdf))
+                except Exception as exc:
+                    failed = True
+                    reason = "too_large" if isinstance(exc, PDFTooLarge) else "import_failed"
+                    result = dict(status="error", reason=reason)
+                print(json.dumps(dict(input_index=index, **result)))
+        finally:
+            library.close()
+    except Exception:
+        parser.error("index unavailable: check local settings, files and lock")
+    return int(failed)
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

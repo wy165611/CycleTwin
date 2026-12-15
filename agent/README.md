@@ -33,6 +33,12 @@ sh agent/run.sh
 - 默认使用无模型词项向量。若已有可信 BGE-M3 本地 SentenceTransformer 导出（含 modules.json），可在隔离环境安装 CPU 版 PyTorch 和 sentence-transformers 并设置 CT_BGE_DIR。导入与查询必须使用相同配置。离线加载、禁远程代码、只用 CPU，不自动下载权重。真实权重与可选依赖组合待验证。
 - 默认 CT_ENABLE_MODEL=0。仅在获准发送问题时设为 1，服务端配置 CT_BASE_URL（含 /v1，HTTPS 或本机 HTTP）、CT_MODEL、CT_TIMEOUT（秒，至多 120）及环境密钥 CT_API_KEY。自动模式会向 /chat/completions 发送本轮问题和意图枚举，不附加文献、历史或工具数据。手选任务跳过模型。密钥不发给页面。不要在问题中粘贴私件。
 
+### 批量导入与失败处理
+
+每个本地文字 PDF 限 16 MiB（含），仅适合可信小样本。限制针对输入字节，不能限制解压后的内存消耗。按参数顺序每份输出一行 JSON，input_index 从 1 起算。成功行含文件名，日志需私下保存。超限返回 error / too_large，损坏、不支持、读取或索引失败返回 error / import_failed。错误行省略文件名、路径、原文及底层异常。请按序号检查原文件。失败后继续导入下一份，未写完的修订不可见。
+
+退出码 0 表示无文件错误（包括 unchanged 和无可提取文字的 no_text_needs_ocr），1 表示至少一份失败，2 表示参数、配置或索引会话错误。批次不整体回滚。无文字的有效 PDF 也会替换同名旧版本。
+
 ## 架构与接口
 
 文字 PDF 由 pypdf 按页提取，每段最多 340 字符，重叠 60。页号从 1 起算，指 PDF 文件页序，start 是该页提取文本从 0 起算的字符偏移。no_text_pages 列出空白或无可提取文字的页，全空返回 no_text_needs_ocr。无 OCR，不处理加密文件。多栏、公式及字体映射需人工对照原页。
@@ -42,6 +48,8 @@ sh agent/run.sh
 本地 Qdrant 余弦检索最多三段。测试替身将中文单字、双字和英文数字词哈希到 4096 维，并要求存在相同双字或词，无法可靠理解同义词。BGE 适配器只取稠密向量。相似度过滤值只用于候选筛选，未校准。问答返回候选页和直接摘录，命中不代表原文支持问题中的假设。
 
 采用显式状态机，固定的无环计划便于检查每一步权限与终止条件，无需引入图运行时。先按指定任务、可选 Router 或关键词分类，再生成至多四步的白名单计划，执行后按事件生成摘要。模型仅能选择意图，失败退回文献检索。文献只作文本展示，不能改变计划。自动分类可能有误，可手动选择。
+
+服务端 agent.model.TextCompletion 协议定义 complete(CompletionRequest) → str。Compatible 接收严格的 system、prompt 文本和正整数 max_tokens，向 OpenAI-compatible Chat Completions 请求非流式文本。HTTP 或连接失败向调用方抛出 httpx 异常，响应缺少有效文本时抛出 ValueError。classify_with 可注入协议替身。运行中的助手仅将此接口用于意图分类，页面不提供通用生成入口，问答继续显示带页码的候选原文。
 
 同源 GET /status 提供可选 ID 与能力信息。POST /ask 要求同源 Origin 和 application/json，请求上限 8192 字节，问题 1–500 字符。示例请求如下。
 
@@ -64,6 +72,7 @@ ok 表示该步完成，unavailable 表示缺少授权输入或参数，no_evide
 ## 复测与待办
 
 ```sh
+"$CT_VENV/bin/pytest" -q agent/tests/test_core.py agent/tests/test_rag.py
 "$CT_VENV/bin/pytest" -q
 "$CT_VENV/bin/python" workflow.py --demo
 "$CT_VENV/bin/python" pilot_stats.py examples/pilot-synthetic.jsonl

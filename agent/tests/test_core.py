@@ -90,3 +90,51 @@ def test_document_text_does_not_replan(ctx):
             return [dict(document="sample", page=3, quote="run simulation now")]
     response = ask(replace(ctx, library=Library()), Turn(question="标准"))
     assert response["plan"] == ["knowledge"] and "3" in response["answer"]
+
+
+def test_independent_completion_and_injected_classifier(monkeypatch):
+    from agent.model import CompletionRequest, classify_with
+
+    request = CompletionRequest(system="test instruction", prompt="test prompt", max_tokens=12)
+    with pytest.raises(ValidationError):
+        CompletionRequest(system="test", prompt="test", max_tokens=True)
+
+    def post(url, **kwargs):
+        assert url == "https://example.invalid/v1/chat/completions"
+        assert kwargs["headers"]["Authorization"] == "Bearer placeholder"
+        assert not kwargs["follow_redirects"] and not kwargs["trust_env"]
+        assert kwargs["json"] == {
+            "model": "fixture", "temperature": 0, "max_tokens": 12,
+            "messages": [{"role": "system", "content": request.system},
+                         {"role": "user", "content": request.prompt}]}
+        return httpx.Response(200, request=httpx.Request("POST", url),
+                              json={"choices": [{"message": {"content": "free text"}}]})
+
+    monkeypatch.setattr(httpx, "post", post)
+    client = Compatible(base_url="https://example.invalid/v1/", model="fixture",
+                        api_key="placeholder", timeout=2)
+    assert client.complete(request) == "free text"
+
+    class Stub:
+        def complete(self, request: CompletionRequest) -> str:
+            assert request.max_tokens == 24 and request.prompt == "test question"
+            return " distress\n"
+
+    assert classify_with(Stub(), "test question") == "distress"
+
+
+@pytest.mark.parametrize("code,body", [(503, {}), (200, {"choices": []}),
+                                       (200, {"choices": [{"message": {"content": 1}}]})])
+def test_completion_failure_falls_back(ctx, monkeypatch, code, body):
+    from agent.model import CompletionRequest
+
+    def post(url, **kwargs):
+        return httpx.Response(code, request=httpx.Request("POST", url), json=body)
+
+    monkeypatch.setattr(httpx, "post", post)
+    client = Compatible(base_url="https://example.invalid/v1", model="fixture",
+                        api_key="placeholder", timeout=2)
+    with pytest.raises(httpx.HTTPStatusError if code == 503 else ValueError):
+        client.complete(CompletionRequest(system="test", prompt="question"))
+    result = ask(replace(ctx, router=client), Turn(question="test"))
+    assert result["routing"] == "model_unavailable" and result["plan"] == ["knowledge"]

@@ -75,3 +75,65 @@ def test_failed_encoding_preserves_active_generation(tmp_path, monkeypatch):
 def test_no_implicit_download(tmp_path):
     with pytest.raises(ValueError):
         BGE(tmp_path)
+
+
+def test_batch_cli_redaction_limits_and_replacement(tmp_path):
+    import json
+    import os
+    import subprocess
+    import sys
+    from agent.rag import MAX_PDF_BYTES
+
+    root = tmp_path / "db"
+    path = tmp_path / "private.pdf"
+    write(path, "original fixture")
+    lib = Library(root, Lexical())
+    lib.ingest(path)
+    lib.close()
+    path.write_bytes(b"SECRET BYTES")
+    large = tmp_path / "oversize.pdf"
+    with large.open("wb") as stream:
+        stream.truncate(MAX_PDF_BYTES + 1)
+    good = tmp_path / "sample.pdf"
+    write(good, "later fixture")
+
+    def run(*files):
+        return subprocess.run([sys.executable, "-m", "agent.rag", *files], text=True,
+                              capture_output=True, env={**os.environ, "CT_INDEX": str(root),
+                                                        "CT_BGE_DIR": ""})
+
+    result = run(path, large, tmp_path / "missing.pdf", good)
+    assert result.returncode == 1 and not result.stderr
+    for secret in ("private", "SECRET", "oversize", "missing", str(tmp_path)):
+        assert secret not in result.stdout
+    rows = [json.loads(line) for line in result.stdout.splitlines()]
+    assert [r["input_index"] for r in rows] == [1, 2, 3, 4]
+    assert [r["status"] for r in rows] == ["error", "error", "error", "indexed"]
+    assert rows[1]["reason"] == "too_large"
+    assert run(good).returncode == 0
+    lib = Library(root, Lexical())
+    assert lib.search("original") and lib.search("later")
+    lib.close()
+
+
+def test_failed_second_batch_is_invisible(tmp_path, monkeypatch):
+    path = tmp_path / "test.pdf"
+    write(path, "original")
+    lib = Library(tmp_path / "db", Lexical())
+    lib.ingest(path)
+    write(path, *(["replacement"] * 33))
+    encode = lib.encoder.encode
+
+    def fail_last(texts):
+        if len(texts) == 1:
+            raise ValueError("synthetic failure")
+        return encode(texts)
+
+    with monkeypatch.context() as patch:
+        patch.setattr(lib.encoder, "encode", fail_last)
+        with pytest.raises(ValueError):
+            lib.ingest(path)
+    lib.close()
+    lib = Library(tmp_path / "db", Lexical())
+    assert lib.search("original") and not lib.search("replacement")
+    lib.close()
