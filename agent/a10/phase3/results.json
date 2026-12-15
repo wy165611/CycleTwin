@@ -111,6 +111,29 @@
     "reasoning parser and tool protocol not enabled",
     "CycleTwin client and default offline path unchanged",
     "no training and no research validation claim",
-    "model fetched through a mirror because direct HF was unreachable and hf-mirror returned 502 for weight links; integrity rests on matching HF LFS SHA-256"
-  ]
+    "model fetched through a mirror because direct HF was unreachable and hf-mirror returned 502 for weight links; integrity rests on matching HF LFS SHA-256",
+    "fail-closed serve.example.sh and in-process key validation are repository templates; the deployed serve.sh was not replaced and the service was not restarted in CT-P3-FIX1",
+    "Dot independent SSH egress is restricted; no pre-existing permission-restricted entry to the loopback service exists beyond the established SSH channel, and no new public exposure, forwarding or credentials were created"
+  ],
+  "ct_p3_fix1": {
+    "retest_utc": "2026-12-15T18:27:51Z",
+    "verify_script": "agent/a10/phase3/verify.py (copied to /mnt/workspace/qwen3-14b/verify-tools/verify.py)",
+    "synthetic_question": "只回答整数：17+24等于几？",
+    "expected_answer": "41",
+    "http_statuses": {
+      "health": 200,
+      "models_unauthenticated": 401,
+      "models_wrong_key": 401,
+      "models_authenticated": 200,
+      "chat_completions": 200
+    },
+    "model_label": "ct-candidate",
+    "answer": "41",
+    "latency_seconds": 0.065,
+    "exit_code": 0,
+    "service_restarted": false,
+    "key_rotated": false,
+    "live_serve_script_updated": false,
+    "note": "repository templates fixed; the running service still uses the earlier serve.sh until redeployed"
+  }
 }

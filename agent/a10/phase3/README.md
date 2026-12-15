@@ -2,6 +2,17 @@
 
 在既有授权的 A10 实例上，用预装运行时部署官方 `Qwen/Qwen3-14B-AWQ`，只在远程回环地址启动一个带认证的 OpenAI 兼容服务，供下一阶段使用。未接入 CycleTwin 默认路径，未训练，不构成科研验证。
 
+## 脚本修正（CT-P3-FIX1）与真机状态
+
+本轮只改仓库内 `agent/a10/` 的模板与脚本，并做一次只读/合成复测；**没有重启、轮换密钥或改动运行中的服务**。
+
+- 仓库修正：
+  - `keyfile.py`：启动与验证前校验密钥文件——必须是普通文件（拒绝符号链接、目录、FIFO 等），权限不含组/其他位（0600 或更严），非 root 时属主须为当前账户，内容 32–256 位 `[0-9A-Za-z_-]`、非空或纯空白、仅允许末尾换行；错误信息不回显密钥。
+  - `serve.example.sh`：在加载运行时前调用 `keyfile.py`，上述任一不满足即非零退出，不启动 vLLM；密钥只经环境变量注入，脚本不启用 xtrace、不写入 argv。
+  - `verify.py` / `verify.example.sh`：只用标准库，仅连接明确的 `127.0.0.1`（拒绝 `localhost`、其他地址、凭据、路径、查询串）；密钥在进程内读取，不使用代理环境变量、不跟随重定向；逐项断言并在失败时非零退出，只输出删敏 JSON 证据。
+  - `test_verify.py`：标准库离线测试，覆盖 503、状态码正确但数据不符、空/空白/不安全权限/符号链接/目录/非法格式密钥、非回环、代理环境、重定向、全通过，以及坏密钥不触发假 vLLM、好密钥不进 argv；密钥只用虚构值。
+- 真机状态（未改变）：运行中的服务仍是本阶段早先启动的进程（`/mnt/workspace/qwen3-14b/run/server.pid`，01:42:11 CST 启动），其远程 `serve.sh` 早于上述 fail-closed 修正；仓库模板修正需重新部署后才会应用到真机脚本。本次只把新 `verify.py`/`keyfile.py` 复制到 `/mnt/workspace/qwen3-14b/verify-tools/` 用于复测。
+
 ## 预检（实跑，只读）
 
 - 主机：指定 DSW A10 实例（SSH 别名 `dsw-a10`），Ubuntu 22.04.5，8 CPU，29 GiB 内存。
@@ -22,21 +33,33 @@
 模板见 [serve.example.sh](serve.example.sh)。要点：
 
 - 监听仅 `127.0.0.1:8766`（脚本拒绝非回环地址）；`--served-model-name ct-candidate --quantization awq --max-model-len 1024 --gpu-memory-utilization 0.85 --tensor-parallel-size 1 --max-num-seqs 1`。
-- 临时密钥由受限文件（0600，属 `nobody`）读取，经环境变量 `VLLM_API_KEY` 注入；不出现在命令行、日志或仓库中（已用 grep 对日志、`/proc/<pid>/cmdline`、脚本计数为 0）。
+- 密钥文件由 `keyfile.py` 先校验（普通文件、非符号链接、0600、属主匹配、32–256 位合法字符、非空/纯空白），不通过则不启动；合规密钥经环境变量 `VLLM_API_KEY` 注入，不出现在命令行、日志或仓库中。
 - 离线环境变量 `HF_HUB_OFFLINE=1`、`TRANSFORMERS_OFFLINE=1`、`VLLM_NO_USAGE_STATS=1`；缓存与临时目录都在专用目录内。
 - 实测时间：进程 01:42:11 CST 启动，01:45:06 CST HTTP 就绪（约 3 分钟）；加载权重 9.44 GiB、耗时 6.66 s；启动后显存 18071 MiB 已用 / 4518 MiB 空闲。
 
 ## 验证（实跑，仅合成短问题）
 
-- `GET /health` → 200。
-- 未认证 `GET /v1/models` → 401；错误密钥 `POST /v1/chat/completions` → 401。
-- 认证 `GET /v1/models` → 200，模型 `ct-candidate`，`max_model_len` 1024。
-- 认证 `POST /v1/chat/completions`（`chat_template_kwargs.enable_thinking=false`）：
-  - 「只回答一个数字：2+2等于几？」→ 200，content `4`，0.08 s，prompt 23 / completion 2 tokens。
-  - 「列出三个质数，用逗号分隔。」→ 200，content `2, 3, 5`，0.16 s，prompt 23 / completion 8 tokens。
-- 版本指纹：`system_fingerprint` 为 `vllm-0.27.1-03ed973d`。
+当前验证入口为 `verify.py`（标准库，仅回环、进程内读密钥与请求）：
 
-## 停止
+```bash
+CT_P3_KEY_FILE=/path/to/key python3 agent/a10/phase3/verify.py --base http://127.0.0.1:8766
+# 或包装脚本：CT_P3_KEY_FILE=... bash agent/a10/phase3/verify.example.sh
+```
+
+逐项断言：`/health` 200、未认证 `/v1/models` 401、错误密钥 401、认证 `/v1/models` 200 且包含 `ct-candidate`、`/v1/chat/completions` 200 且模型别名与预期内容匹配；失败非零退出，只输出删敏 JSON。
+
+- 首轮部署实跑：`/health` 200；未认证 `/v1/models` 401；错误密钥 401；认证 `/v1/models` 200（`ct-candidate`，`max_model_len` 1024）；chat（`enable_thinking=false`）：「只回答一个数字：2+2等于几？」→ `4`（0.08 s）；「列出三个质数，用逗号分隔。」→ `2, 3, 5`（0.16 s）。版本指纹 `vllm-0.27.1-03ed973d`。
+- CT-P3-FIX1 复测（新 `verify.py`，2026-12-15T18:27:51Z）：health 200 → 未认证 401 → 错误密钥 401 → 认证 models 200（`ct-candidate`）→ chat 200（问题「只回答整数：17+24等于几？」，答案 `41`，0.065 s）；退出码 0，服务未重启、密钥未轮换。
+
+离线测试：
+
+```bash
+python3 -m unittest discover -s agent/a10/phase3 -p 'test_*.py'
+```
+
+## 停止与密钥轮换
+
+以下命令仅作文档说明，本轮修复未执行：
 
 ```bash
 kill "$(cat /mnt/workspace/qwen3-14b/run/server.pid)"
@@ -45,7 +68,7 @@ pgrep -af 'vllm serve /mnt/workspace/qwen3-14b' || echo stopped
 nvidia-smi --query-compute-apps=pid,process_name,used_memory --format=csv
 ```
 
-停止进程不等于关机；不关闭实例。需要撤销临时密钥时删除 `/mnt/workspace/qwen3-14b/run/api_key` 后重启服务。
+停止进程不等于关机；不关闭实例。**删除密钥文件本身不会轮换正在运行服务的密钥**：轮换需先停止进程，删除或替换密钥文件（保持 0600，符合上述校验），重新启动后旧密钥才会失效；再用 `verify.py` 确认旧密钥被拒、新密钥可用。
 
 ## 限制与未做
 
