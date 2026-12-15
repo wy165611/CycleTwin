@@ -21,7 +21,7 @@ KEEP = re.compile(r"[0-9a-z.%]|[不未无没非勿禁严应须宜可必须得大
 NEGATED = re.compile(r"(?:不|未|无|没|非|勿|严禁|禁止|不得|不可|不能|无需|不再)$")
 POSITIVE = re.compile(r"(?<![不未无没非勿禁])(?:应|宜|必须)")
 CONTINUES = re.compile(r"[0-9a-z/%·]")
-CONTINUATION = re.compile(r"^(?:且|并|或|同时|另|还|亦)")
+CONTINUATION = re.compile(r"^(?:且|并|或|同时|另|还|亦)?\s*(?:" + DIRECTIVE.pattern + ")")
 
 
 def complete_unit(term, body, end):
@@ -37,10 +37,7 @@ def requirement_units(part):
     pending = ""
     for fragment in re.split(r"[，,]", part):
         if DIRECTIVE.search(fragment):
-            if units and CONTINUATION.match(fragment):
-                units[-1] += fragment
-            else:
-                units.append(pending + fragment)
+            units.append(pending + fragment)
             pending = ""
         else:
             pending += fragment
@@ -122,7 +119,7 @@ def states_requirement(query, sentence):
         if not prefix:
             continue
         fragment = fragments[1]
-        if prefix not in fragment and DIRECTIVE.match(fragment.lstrip()):
+        if prefix not in fragment and CONTINUATION.match(fragment):
             if supports(query, prefix + fragment):
                 return True
     return False

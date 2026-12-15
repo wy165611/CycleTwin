@@ -36,7 +36,11 @@ def paraphrase(tmp_path, monkeypatch):
              "3.1.11 设计速度大于 40km/h 的道路应设置隔离设施。非机动车道宽度不应小于 2.5m。\n"
              "3.2.1 路内停车泊位应设置缓冲区，缓冲区宽度不宜小于 0.5m。\n"
              "3.2.2 自行车专用路的设计速度不应大于 20km/h。\n"
-             "3.2.3 圆曲线上的红线加宽应设置在圆曲线的内侧，条件受限的，可设置在圆曲线两侧。",
+             "3.2.3 圆曲线上的红线加宽应设置在圆曲线的内侧，条件受限的，可设置在圆曲线两侧。\n"
+             "3.2.4 自行车专用路的设计速度不应大于 20km/h，并应设置相应的交通安全、排水、照明等设施。\n"
+             "3.2.5 进口道外侧分隔带端头的距离应为 1.0m～1.5m，出口道外侧分隔带端头的距离应为 3.0m～4.0m。\n"
+             "3.2.6 各级城市道路两侧应设置人行道，宽度不应小于 2m。\n"
+             "3.2.7 自行车专用路应设置排水设施，并应设置照明设施。",
              "条 文 说 明\n3.1.6 分隔带内的绿篱高度应为 1.5m。"]
     monkeypatch.setattr("agent.rag.chunks", lambda raw: (
         [dict(page=i, start=0, text=t) for i, t in enumerate(pages, 1)], []))
@@ -148,6 +152,33 @@ def test_coherent_requirement_and_full_unit(paraphrase, query, clause, needle):
     result = ask(paraphrase, Turn(question=query))
     ref, = result["events"][0]["data"]["citations"]
     assert result["status"] == "ok" and ref["quote"].startswith(clause) and needle in ref["quote"]
+
+
+def test_conjunct_does_not_lend_its_object(paraphrase):
+    counter = ask(paraphrase, Turn(question="第 3.2.4 条照明设施的设计速度不应大于 20km/h 吗？"))
+    assert counter["status"] == "no_evidence"
+    assert counter["events"][0]["data"]["citations"] == []
+    control = ask(paraphrase, Turn(question="第 3.2.4 条自行车专用路的设计速度不应大于 20km/h 吗？"))
+    ref, = control["events"][0]["data"]["citations"]
+    assert control["status"] == "ok" and ref["quote"].startswith("3.2.4")
+
+
+def test_shared_subject_still_inherits(paraphrase):
+    result = ask(paraphrase, Turn(question="第 3.2.7 条自行车专用路要设置什么照明？"))
+    ref, = result["events"][0]["data"]["citations"]
+    assert result["status"] == "ok" and "照明" in ref["quote"]
+
+
+def test_swapped_object_and_missing_subject_refuse(paraphrase):
+    swapped = ask(paraphrase, Turn(question="第 3.2.5 条出口道外侧分隔带端头的距离应为 1.0m～1.5m 吗？"))
+    assert swapped["status"] == "no_evidence"
+    assert swapped["events"][0]["data"]["citations"] == []
+    control = ask(paraphrase, Turn(question="第 3.2.5 条出口道外侧分隔带端头的距离应为 3.0m～4.0m 吗？"))
+    ref, = control["events"][0]["data"]["citations"]
+    assert control["status"] == "ok" and ref["quote"].startswith("3.2.5")
+    unclear = ask(paraphrase, Turn(question="第 3.2.6 条人行道的宽度不应小于 2m 吗？"))
+    assert unclear["status"] == "no_evidence"
+    assert unclear["events"][0]["data"]["citations"] == []
 
 
 def test_contains_bounds():
