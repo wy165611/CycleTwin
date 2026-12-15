@@ -1,6 +1,9 @@
 from hashlib import sha256
 
 import pytest
+
+pytest.importorskip("qdrant_client", reason="Install agent/requirements.txt for Agent tests")
+
 from reportlab.pdfgen.canvas import Canvas
 
 from agent.rag import BGE, Lexical, Library, chunks

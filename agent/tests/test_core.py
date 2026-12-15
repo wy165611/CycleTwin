@@ -3,8 +3,11 @@ import json
 from pathlib import Path
 import shutil
 
-import httpx
 import pytest
+
+pytest.importorskip("qdrant_client", reason="Install agent/requirements.txt for Agent tests")
+
+import httpx
 from pydantic import ValidationError
 
 from agent.core import Context, Turn, ask
