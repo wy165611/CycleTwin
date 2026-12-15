@@ -1,6 +1,6 @@
 # CycleTwin 本地研究助手
 
-[第二阶段验收与打包命令](ACCEPTANCE.md) · [真实 PDF 基准](benchmark/README.md) · [六类合成输入](fixtures/README.md) · [A10 离线模板](a10/README.md)
+[第二阶段验收与打包命令](ACCEPTANCE.md) · [真实 PDF 基准](benchmark/README.md) · [六类合成输入](fixtures/README.md) · [A10 离线模板](a10/README.md) · [阶段四真机联测](a10/phase4/README.md)
 
 独立入口，适合单人、可信 Linux 机器。历史只保留在当前页面，支持复用最近一次成功任务。基础模式提供原文摘录、记录概览、匿名统计与核查草稿。它不判断工程安全，也不验证因果关系。
 
@@ -62,7 +62,7 @@ sh agent/run.sh
 - CT_DATA_ROOT 为操作者控制的绝对目录，父目录也应可信。CT_DATASETS 是逗号分隔的授权 ID，首字符为 ASCII 字母或数字，后续可含下划线和连字符，最长 48 字符。例如 ID 为 sample 时只读根目录下的 sample.road.json 与 sample.pilot.jsonl。两者可分别缺省。每份最多 16 MiB，拒绝链接及非常规文件。
 - 道路文件遵循 [断面输入示例](../examples/central.json)，用 sections.Request 校验。统计文件遵循 [合成 JSONL 示例](../examples/pilot-synthetic.jsonl)。人工记录需单独配置 CT_PARAMS，JSON 对象包含 offset_m（米）、slowdown、crossing_rate、missing_warn（三项均用比例）。仅合成输入可省略参数采用原模块演示值。
 - 默认使用无模型词项向量。若已有可信 BGE-M3 本地 SentenceTransformer 导出（含 modules.json），可在隔离环境安装 CPU 版 PyTorch 和 sentence-transformers 并设置 CT_BGE_DIR。导入与查询必须使用相同配置。离线加载、禁远程代码、只用 CPU，不自动下载权重。真实权重与可选依赖组合待验证。
-- 默认 CT_ENABLE_MODEL=0。仅在获准发送问题时设为 1，服务端配置 CT_BASE_URL（含 /v1，HTTPS 或本机 HTTP）、CT_MODEL、CT_TIMEOUT（秒，至多 120）及环境密钥 CT_API_KEY。自动模式会向 /chat/completions 发送本轮问题和意图枚举，不附加文献、历史或工具数据。手选任务跳过模型。密钥不发给页面。不要在问题中粘贴私件。
+- 默认 CT_ENABLE_MODEL=0。仅在获准发送问题时设为 1，服务端配置 CT_BASE_URL（含 /v1，HTTPS 或本机 HTTP）、CT_MODEL、CT_TIMEOUT（秒，至多 120）及环境密钥 CT_API_KEY；URL 与超时在启动时校验，非法配置拒绝启动。自动模式会向 /chat/completions 发送本轮问题（最多 240 字符）和意图枚举（max_tokens 24、temperature 0），不附加文献、历史或工具数据；不发送 tools/tool_choice，不宣称原生工具调用。真模型路径显式发送 chat_template_kwargs.enable_thinking=false 关闭思考。手选任务跳过模型。模型只返回意图枚举文本，连接失败、超时、非枚举或空文本均回退为本地规则（model_unavailable 后走文献检索）；证据与工具策略仍由本地确定性代码决定，无证据时固定返回“没有足够依据”，不由模型编造答案。密钥不发给页面。不要在问题中粘贴私件。
 
 ### 批量导入与失败处理
 
@@ -80,7 +80,7 @@ sh agent/run.sh
 
 采用显式状态机，固定的无环计划便于检查每一步权限与终止条件，无需引入图运行时。先按指定任务、可选 Router 或关键词分类，再生成至多四步的白名单计划，执行后按事件生成摘要。模型仅能选择意图，连接失败退回文献检索，模拟服务的非法工具提议直接拒绝。文献只作文本展示，不能改变计划。自动分类可能有误，可手动选择。
 
-服务端 agent.model.TextCompletion 协议定义 complete(CompletionRequest) → str。Compatible 接收严格的 system、prompt 文本和正整数 max_tokens，向 OpenAI-compatible Chat Completions 请求非流式文本。HTTP 或连接失败向调用方抛出 httpx 异常，响应缺少有效文本时抛出 ValueError。classify_with 可注入协议替身。运行中的助手仅将此接口用于意图分类，页面不提供通用生成入口，问答仅展示通过检查的带页码原文。
+服务端 agent.model.TextCompletion 协议定义 complete(CompletionRequest) → str。Compatible 接收严格的 system、prompt 文本和正整数 max_tokens（均为有限长度，prompt 上限 256 字符），向 OpenAI-compatible Chat Completions 请求非流式文本；构造时校验 URL（HTTPS 或回环 HTTP，禁止凭据、查询和片段）。可选 disable_thinking 仅在请求体附加 chat_template_kwargs.enable_thinking=false，不改变协议或工具能力。HTTP 或连接失败向调用方抛出 httpx 异常，响应缺少有效文本时抛出 ValueError。classify_with 可注入协议替身，并对问题按 240 字符截断。运行中的助手仅将此接口用于意图分类，页面不提供通用生成入口，问答仅展示通过检查的带页码原文。
 
 同源 GET /status 提供可选 ID 与能力信息。POST /ask 要求同源 Origin 和 application/json，请求上限 8192 字节，问题 1–500 字符。示例请求如下。
 

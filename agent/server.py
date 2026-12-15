@@ -56,7 +56,8 @@ def session(is_demo, mock_port=None, mock_timeout=2.0):
             router = None
             if os.getenv("CT_ENABLE_MODEL") == "1":
                 router = Compatible(base_url=os.environ["CT_BASE_URL"], model=os.environ["CT_MODEL"],
-                                    api_key=os.environ["CT_API_KEY"], timeout=os.getenv("CT_TIMEOUT", "15"))
+                                    api_key=os.environ["CT_API_KEY"], timeout=os.getenv("CT_TIMEOUT", "15"),
+                                    disable_thinking=True)
                 if not router.api_key.get_secret_value():
                     raise ValueError("empty key")
             root = Path(os.environ["CT_DATA_ROOT"]) if allowed else Path(tmp)
