@@ -1,6 +1,6 @@
 # CycleTwin 本地研究助手
 
-[第二阶段验收与打包命令](ACCEPTANCE.md) · [真实 PDF 基准](benchmark/README.md) · [六类合成输入](fixtures/README.md) · [A10 离线模板](a10/README.md) · [阶段四真机联测](a10/phase4/README.md)
+[最终交接与验收](HANDOVER.md) · [第二阶段验收与打包命令](ACCEPTANCE.md) · [真实 PDF 基准](benchmark/README.md) · [六类合成输入](fixtures/README.md) · [A10 离线模板](a10/README.md) · [阶段四真机联测](a10/phase4/README.md)
 
 独立入口，适合单人、可信 Linux 机器。历史只保留在当前页面，支持复用最近一次成功任务。基础模式提供原文摘录、记录概览、匿名统计与核查草稿。它不判断工程安全，也不验证因果关系。
 
