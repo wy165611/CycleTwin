@@ -61,16 +61,11 @@ python3 -m unittest discover -s agent/a10/phase3 -p 'test_*.py'
 
 ## 停止与密钥轮换
 
-以下命令仅作文档说明，本轮修复未执行：
+**旧版按裸 PID 停止的命令已作废并删除，不要再执行 `kill "$(cat .../server.pid)"` 或按进程名/匹配文本 kill。** 安全停止流程见 [停止工具](../phase5/stop_service.py)（默认只读；`--stop` 才显式以 Linux pidfd 发一次 SIGTERM；需以服务账户 uid 运行以核验监听 socket inode 归属、请求指标为空与 GPU 进程树；核验不通过非零退出且不发信号）。
 
-```bash
-kill "$(cat /mnt/workspace/qwen3-14b/run/server.pid)"
-sleep 2
-pgrep -af 'vllm serve /mnt/workspace/qwen3-14b' || echo stopped
-nvidia-smi --query-compute-apps=pid,process_name,used_memory --format=csv
-```
+说明：远程当前运行的 `serve.sh` 是阶段三早期版本，不含 `keyfile.py` 前置密钥校验；带校验的新版只在仓库模板 `serve.example.sh` 中，下次部署才采用。当前实例与服务未改动，见 [最终交接说明](../../HANDOVER.md)。
 
-停止进程不等于关机；不关闭实例。**删除密钥文件本身不会轮换正在运行服务的密钥**：轮换需先停止进程，删除或替换密钥文件（保持 0600，符合上述校验），重新启动后旧密钥才会失效；再用 `verify.py` 确认旧密钥被拒、新密钥可用。
+停止进程不等于关机；不关闭实例。**删除密钥文件本身不会轮换正在运行服务的密钥**：轮换需先停进程，删除或替换密钥文件（保持 0600，符合上述校验），重新启动后旧密钥才会失效；再用 `verify.py` 确认旧密钥被拒、新密钥可用。
 
 ## 限制与未做
 

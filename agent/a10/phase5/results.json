@@ -1,5 +1,77 @@
 {
   "clean_checkout": "A10 Linux, fresh clone at pinned_code_sha in a private temp directory; four public PDFs verified by SHA-256 before use",
+  "ct_p5_fix1": {
+    "deployed_state_note": "the running serve.sh on A10 predates the keyfile.py fail-closed validation; the hardened serve template applies only on the next deployment; current service and script were not changed",
+    "existing_loopback_auth_verify": {
+      "checks": {
+        "chat_completions": 200,
+        "health": 200,
+        "models_authenticated": 200,
+        "models_unauthenticated": 401,
+        "models_wrong_key": 401
+      },
+      "content_match": true,
+      "exit_code": 0,
+      "model_listed": true,
+      "model_match": true,
+      "ok": true,
+      "script": "agent/a10/phase3/verify.py (read-only)",
+      "utc": "2026-12-15T20:35:40Z"
+    },
+    "measured_on": "A10 via existing SSH; read-only checks only; no signal sent, no restart",
+    "not_done": [
+      "no signal sent, no stop, no restart",
+      "the deployed serve.sh was not replaced; no redeployment performed"
+    ],
+    "stop_check_only_as_root_fails_closed": {
+      "error": "fd_access_denied_run_as_service_uid",
+      "exit_code": 2,
+      "ok": false,
+      "signal_sent": false
+    },
+    "stop_check_only_as_service_uid": {
+      "checks": {
+        "cmdline": true,
+        "gpu_apps": 1,
+        "gpu_apps_in_tree": true,
+        "gpu_util_percent": 0,
+        "gpu_util_supplementary": true,
+        "listener_owned_by_target": true,
+        "listener_unique_loopback": true,
+        "metrics_present": true,
+        "pid_file": true,
+        "process_uid": true,
+        "requests_running": 0.0,
+        "requests_waiting": 0.0
+      },
+      "exit_code": 0,
+      "mode": "check_only",
+      "ok": true,
+      "pid": 14858,
+      "port": 8766,
+      "run_as": "setpriv --reuid=65534 --regid=65534 --clear-groups",
+      "signal_sent": false,
+      "stopped": false,
+      "uid": 65534
+    },
+    "stop_tool": "agent/a10/phase5/stop_service.py (default check-only; --stop explicit; pidfd single SIGTERM)",
+    "tests": {
+      "command": "python3 -m unittest discover -s agent/a10/phase5 -p 'test_*.py'",
+      "kind": "stdlib offline; fictional data and processes; no signals to the A10 service",
+      "linux_a10": {
+        "failed": 0,
+        "passed": 9,
+        "skipped": 0
+      },
+      "macos_local": {
+        "failed": 0,
+        "note": "real pidfd test skipped on macOS",
+        "passed": 8,
+        "skipped": 1
+      }
+    },
+    "utc": "2026-12-15T20:35:40Z"
+  },
   "frozen_questions": {
     "kind": "real deterministic local gate over public PDFs (CT_ENABLE_MODEL=0); SHA-256 verified",
     "original45": {
