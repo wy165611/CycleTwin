@@ -12,9 +12,19 @@ DIRECTIVE = re.compile("应|宜|不得|严禁|必须|可采用|可设置")
 GLUE = re.compile("[的地得之其时处者]")
 EQUIVALENT = {"次序": "顺序", "需要": "应", "要": "应", "须": "应"}
 EQUIVALENT_RE = re.compile("|".join(sorted(EQUIVALENT, key=len, reverse=True)))
-# Question phrasing may drop a short qualifier the clause states, e.g. a category
-# noun against the specific item. Allow insertion, never substitution.
+DUTY = re.compile("不应|不得|严禁|禁止|必须|可|应|宜")
+SENTENCE = re.compile(r"[^。]*。|[^。]+$")
+# An omitted qualifier may be inserted, but never anything that changes negation,
+# direction, a number or unit, duty strength, or an applicability condition.
 INSERTED = 3
+KEEP = re.compile(r"[0-9a-z.%]|[不未无没非勿禁严应须宜可必须得大小高低长短宽窄内外左右上下前后中]")
+NEGATED = re.compile(r"(?:不|未|无|没|非|勿|严禁|禁止|不得|不可|不能|无需|不再)$")
+POSITIVE = re.compile(r"(?<![不未无没非勿禁])(?:应|宜|必须)")
+
+
+def plain_start(body, found):
+    """A positive phrase found inside a negated one, e.g. 应取消 in 不应取消, is not evidence."""
+    return found == 0 or not NEGATED.search(body[:found])
 
 
 def compact(text):
@@ -27,23 +37,65 @@ def canonical(text):
 
 
 def contains(term, body):
-    """Exact substring, or a short insertion inside a term of four or more characters."""
-    if term in body:
-        return True
+    """Exact substring, or a short plain insertion inside a term of four or more characters."""
+    protect = bool(POSITIVE.search(term))
+    position = 0
+    while True:
+        found = body.find(term, position)
+        if found < 0:
+            break
+        if not protect or plain_start(body, found):
+            return True
+        position = found + 1
     if len(term) < 4:
         return False
-    start = None
     position = 0
-    for character in term:
-        found = body.find(character, position)
-        if found < 0:
+    while True:
+        start = body.find(term[0], position)
+        if start < 0:
             return False
-        if start is None:
-            start = found
-        elif found - start + 1 > len(term) + INSERTED:
-            return False
-        position = found + 1
-    return True
+        position = start + 1
+        if protect and not plain_start(body, start):
+            continue
+        at = start + 1
+        for character in term[1:]:
+            found = body.find(character, at)
+            if found < 0 or found - start + 1 > len(term) + INSERTED:
+                break
+            if found > at and KEEP.search(body[at:found]):
+                break
+            at = found + 1
+        else:
+            return True
+
+
+def leading_subject(fragment):
+    """Share a bare subject with a later comma clause, never a number or condition."""
+    duty = DUTY.search(fragment)
+    if not duty:
+        return ""
+    prefix = fragment[:duty.start()]
+    if not prefix.strip() or re.search(r"[0-9]|大于|小于|时|若|如|当", prefix):
+        return ""
+    return prefix
+
+
+def states_requirement(query, sentence):
+    """Accept a whole sentence, a semicolon clause, or the comma clause keeping its subject."""
+    for part in re.split(r"[；;]", sentence):
+        if supports(query, part):
+            return True
+        fragments = re.split(r"[，,]", part)
+        if len(fragments) < 2:
+            continue
+        prefix = leading_subject(fragments[0])
+        if not prefix:
+            continue
+        fragment = fragments[1]
+        if prefix not in fragment and DIRECTIVE.search(fragment):
+            if supports(query, prefix + fragment):
+                return True
+    return False
 
 
 def active_pages(library):
@@ -96,7 +148,7 @@ def supports(query, text):
         return False
     # Split only grammatical scaffolding. Keep content, negation, units and conditions.
     parts = re.split(r"[,。:、?《》]|有何规定|多少|什么|哪一侧|怎样|如何|是否|"
-                     r"上限|下限|建议|按照|要求|关于|遵循|位于|规定|能否|的|与|是|对|应|时|吗", q)
+                     r"上限|下限|建议|按照|要求|关于|遵循|位于|规定|能否|的|与|是|对|时|吗", q)
     terms = [canonical(part) for part in parts if part]
     body = canonical(body)
     return sum(map(len, terms)) >= 4 and all(contains(term, body) for term in terms)
@@ -140,18 +192,19 @@ def select(library, question, hits):
                 continue
             end = matches[i+1].start() if i+1 < len(matches) else len(text)
             segment = text[match.end():end]
-            stop = segment.find("。")
-            if stop < 0 or stop > 210 or re.search(r"\.{3}|…|条文说明", segment[:stop]):
-                continue
-            sentence = segment[:stop+1]
-            if not DIRECTIVE.search(sentence):
-                continue
-            if not any(supports(scoped, part) for part in sentence.split("；")):
-                continue
-            start = match.start(1)
-            candidates.append(dict(document=title, page=page, start=start, clause=match[1],
-                                   sha256=library.docs[title]["sha256"],
-                                   quote=text[start:match.end()+stop+1]))
+            found = 0
+            for sentence in SENTENCE.findall(segment):
+                found += len(sentence)
+                if (len(sentence) > 211 or not DIRECTIVE.search(sentence)
+                        or re.search(r"\.{3}|…|条文说明", sentence)):
+                    continue
+                if states_requirement(scoped, sentence):
+                    start = match.start(1)
+                    candidates.append(dict(document=title, page=page, start=start,
+                                           clause=match[1],
+                                           sha256=library.docs[title]["sha256"],
+                                           quote=text[start:match.end()+found]))
+                    break
     if len(candidates) == 1:
         return candidates, "body"
     if candidates:

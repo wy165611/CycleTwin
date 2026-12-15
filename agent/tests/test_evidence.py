@@ -28,7 +28,12 @@ def paraphrase(tmp_path, monkeypatch):
     pages = ["测试标准\n3.1.2 分隔带内的绿篱高度不宜小于 0.8m。\n"
              "3.1.3 阻车桩应设置夜间反光标记。\n"
              "3.1.4 路口通行空间的分配应按照行人、非机动车的优先次序。\n"
-             "3.1.5 树池边框的内距不宜小于 1.2m。",
+             "3.1.5 树池边框的内距不宜小于 1.2m。\n"
+             "3.1.7 平面交叉口不应设置右转渠化岛，已经设置的应取消。\n"
+             "3.1.8 城市道路附近设置绿道的，不应取消城市道路两侧的非机动车道。\n"
+             "3.1.9 人行道路面应连续、平整。符合透水要求的人行道应采用透水铺装路面。\n"
+             "3.1.10 非机动车道路面应平整、耐磨，宜采用透水沥青路面。\n"
+             "3.1.11 设计速度大于 40km/h 的道路应设置隔离设施。非机动车道宽度不应小于 2.5m。",
              "条 文 说 明\n3.1.6 分隔带内的绿篱高度应为 1.5m。"]
     monkeypatch.setattr("agent.rag.chunks", lambda raw: (
         [dict(page=i, start=0, text=t) for i, t in enumerate(pages, 1)], []))
@@ -87,10 +92,46 @@ def test_paraphrase_does_not_widen_evidence(paraphrase, query):
         assert "说明" in result["answer"]
 
 
+@pytest.mark.parametrize("query", [
+    "第 3.1.7 条平面交叉口要设置右转渠化岛。",
+    "第 3.1.8 条应取消城市道路两侧非机动车道。",
+])
+def test_opposite_premise_not_cited(paraphrase, query):
+    result = ask(paraphrase, Turn(question=query))
+    assert result["status"] == "no_evidence"
+    assert result["events"][0]["data"]["citations"] == []
+
+
+def test_neutral_question_cites_negated_clause(paraphrase):
+    result = ask(paraphrase, Turn(question="第 3.1.7 条平面交叉口能否设置右转渠化岛？"))
+    ref, = result["events"][0]["data"]["citations"]
+    assert result["status"] == "ok" and "不应设置" in ref["quote"]
+
+
+@pytest.mark.parametrize("query,clause", [
+    ("符合透水要求的人行道应采用什么路面？", "3.1.9"),
+    ("非机动车道路面宜采用什么路面？", "3.1.10"),
+])
+def test_later_sentence_and_comma_clause(paraphrase, query, clause):
+    result = ask(paraphrase, Turn(question=query))
+    ref, = result["events"][0]["data"]["citations"]
+    assert result["status"] == "ok" and ref["quote"].startswith(clause)
+
+
+def test_condition_not_borrowed_across_sentences(paraphrase):
+    result = ask(paraphrase, Turn(question="设计速度大于 40km/h 时非机动车道宽度不应小于多少？"))
+    assert result["status"] == "no_evidence"
+    assert result["events"][0]["data"]["citations"] == []
+
+
 def test_contains_bounds():
     assert contains("路面标识", "路面自行车标识")
     assert contains("绿篱高度不宜小于", "绿篱高度不宜小于 0.8m")
     assert not contains("绿篱高度不宜大于", "绿篱高度不宜小于")
+    assert not contains("应取消城市道路两侧非机动车道", "不应取消城市道路两侧非机动车道")
+    assert contains("设置右转渠化岛", "不应设置右转渠化岛")
+    assert contains("中断", "不得中断")  # a neutral predicate may sit in a prohibition
+    assert not contains("应中断", "不得中断")
     assert contains("绿篱高度", "绿篱高度")  # short terms still match exactly
     assert not contains("甲乙丙", "甲乙一丙")
     assert not contains("甲乙丙丁", "甲乙一二三四丙丁")
