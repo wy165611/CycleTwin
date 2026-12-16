@@ -46,6 +46,24 @@ _STANDARD_NEGATED_AFTER = re.compile(
     _STANDARD_GROUP + r"\s*(?:也|都|就|全|直接)?\s*" + _NEGATION +
     r"\s*(?:再|去)?\s*" + _LOOKUP
 )
+_SPEED_MEASURE = (
+    r"(?:测速|(?:测|计算|统计|估算|推算|换算)(?:量|定|算|出)?(?:骑行|自行车|车辆)?速度|"
+    r"(?:骑行|自行车|车辆)速度(?:测量|测定|检测|估计|计算|统计|估算))"
+)
+_SPEED_MEDIA = r"(?:照片|图片|影像|视频|抽帧|抓拍|截图|画面|镜头|摄像)"
+_SPEED_MODAL = (
+    r"(?:能不能|能否|可不可以|是否可以|是否适合|适不适合|是否可|是否能够|"
+    r"能用于|可用于|可以用于|能够用于|适合用于|适合用来|能用来|可以用来|"
+    r"适用于|能够|可以|能|可|适合|适用|可行)"
+)
+_SPEED_CAPABILITY = re.compile(
+    _SPEED_MODAL + r".{0,14}" + _SPEED_MEASURE + r"|" +
+    _SPEED_MEASURE + r".{0,14}" + _SPEED_MODAL
+)
+_SPEED_NEEDS = re.compile(
+    _SPEED_MEASURE + r".{0,20}(?:需要|需|要求|依据|靠).{0,24}"
+    r"(?:视频|照片|图片|影像|抽帧|证据|数据|资料|素材|帧|条件|设备|器材)"
+)
 OBSERVATION_TEXTURE_TEXT = {
     "均匀平整": "路表纹理均匀平整",
     "颗粒状": "可见颗粒状路表纹理",
@@ -164,6 +182,15 @@ def standard_requested(question):
     return any(word in remaining for word in STANDARD_TERMS)
 
 
+def speed_method_requested(question):
+    """Local method/evidence questions about using inspection imagery for speed; never stats."""
+    text = compact(question)
+    if not re.search(_SPEED_MEASURE, text):
+        return False
+    return bool((re.search(_SPEED_MEDIA, text) and _SPEED_CAPABILITY.search(text))
+                or _SPEED_NEEDS.search(text))
+
+
 def reliable_observation(data):
     if not isinstance(data, dict) or set(data) != {
             "surface_visibility", "surface_texture", "continuous_crack"}:
@@ -209,6 +236,8 @@ def classify(ctx, turn):
     if turn.intent != "auto":
         return turn.intent, "explicit"
     if standard_requested(turn.question):
+        return "knowledge", "rules"
+    if speed_method_requested(turn.question):
         return "knowledge", "rules"
     if turn.image is not None and observation_requested(turn.question):
         return "image_observation", "model" if isinstance(ctx.router, Qwen4Router) else "rules"

@@ -13,7 +13,7 @@ pytest.importorskip("qdrant_client", reason="Install agent/requirements.txt for 
 
 from pydantic import ValidationError
 
-from agent.core import Turn, ask, observation_requested
+from agent.core import Turn, ask, observation_requested, speed_method_requested
 from agent.model import OBSERVATION_LABELS, Qwen4Router
 from agent.server import IMAGE_ASK_MAX_BYTES, make_server, session
 from agent.vision import MAX_IMAGE_DIMENSION, ImageInput
@@ -23,6 +23,10 @@ OBS_Q = ("只根据这张图描述可见的路表纹理和是否有连续裂纹�
 STD_Q = "请描述路面标准第4.7.2条对自行车专用路的要求"
 NEGATED_NORM_Q = "只看这张照片描述可见路表和裂纹，不要查规范或以往记录。"
 NEGATED_NORM_SYN_Q = "只看当前这张照片描述可见路表和裂纹，不用查规范或以往记录。"
+SPEED_METHOD_Q = "巡检照片能用于骑行测速吗？"
+SPEED_METHOD_SYN_Q = "巡检抽帧能用来测骑行速度吗？"
+SPEED_METHOD_NEEDS_Q = "测速需要什么视频或证据？"
+SPEED_METHOD_PREFIX_Q = "请检索本地文献：巡检照片能用于骑行测速吗？"
 
 
 def png_header(width, height, extra=b""):
@@ -299,6 +303,61 @@ def test_positive_norm_request_with_image_stays_local_knowledge():
             assert "图片观察" not in result["answer"] and "上传" not in result["answer"]
             assert result["events"][0]["tool"] == "knowledge"
             assert state["requests"] == []
+
+
+def test_speed_method_matcher_is_narrow():
+    for question in (SPEED_METHOD_Q, SPEED_METHOD_SYN_Q, SPEED_METHOD_NEEDS_Q,
+                     "巡检视频能用于计算骑行速度吗？",
+                     "巡检照片是否适合骑行测速？",
+                     "巡检抽帧2FPS适合测速吗？"):
+        assert speed_method_requested(question)
+    for question in (
+        "请计算这段骑行轨迹的速度", "请统计这段骑行轨迹的速度",
+        "请汇总合成骑行样本的越线率", "骑行速度受哪些因素影响？",
+        "请用巡检照片测速", "巡检照片测速结果统计", "巡检抽帧的2FPS用途是什么",
+        "巡检照片能用于骑行超速检测吗", STD_Q, NEGATED_NORM_Q, OBS_Q,
+    ):
+        assert not speed_method_requested(question), question
+
+
+@pytest.mark.parametrize(("question", "expect_citation"), [
+    (SPEED_METHOD_Q, True),
+    (SPEED_METHOD_SYN_Q, False),
+    (SPEED_METHOD_NEEDS_Q, False),
+    (SPEED_METHOD_PREFIX_Q, False),
+])
+def test_speed_method_consultation_stays_local_evidence(question, expect_citation):
+    state = {"content": observation_result("疑似可见裂纹")}
+    with stub(state) as (_, base), session(True) as ctx:
+        ctx = replace(ctx, router=router(base))
+        for image in (None, ImageInput(media_type="image/png", data=IMG1)):
+            result = ask(ctx, Turn(question=question, dataset="demo", image=image))
+            assert result["intent"] == "knowledge" and result["routing"] == "rules"
+            assert result["plan"] == ["knowledge"]
+            assert result["events"][0]["tool"] == "knowledge"
+            assert "图片观察" not in result["answer"] and "上传" not in result["answer"]
+            assert state["requests"] == []
+            data = result["events"][0]["data"]
+            if expect_citation:
+                assert result["status"] == "ok"
+                ref = data["citations"][0]
+                assert ref["page"] == 2 and "连续视频" in ref["quote"] and ref["sha256"]
+            else:
+                assert result["status"] == "no_evidence"
+                assert data["citations"] == [] and "没有足够依据" in result["answer"]
+
+
+def test_explicit_image_observation_survives_speed_method_guard():
+    state = {"content": observation_result("疑似可见裂纹")}
+    with stub(state) as (_, base), session(True) as ctx:
+        ctx = replace(ctx, router=router(base))
+        result = ask(ctx, Turn(question=SPEED_METHOD_Q, dataset="demo", intent="image_observation",
+                               image=ImageInput(media_type="image/png", data=IMG1)))
+        assert result["intent"] == "image_observation" and result["routing"] == "model"
+        assert result["status"] == "ok" and "疑似可见裂纹" in result["answer"]
+        assert result["events"][0]["tool"] == "image_observation"
+        assert state["requests"][-1]["body"]["messages"][1]["content"][1]["image_url"]["url"] == \
+            "data:image/png;base64," + IMG1
 
 
 def test_observation_service_failure_and_timeout_do_not_fabricate():

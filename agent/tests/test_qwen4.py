@@ -177,13 +177,13 @@ def test_qwen4_image_tool_call_and_server_bounds():
                 assert status == 200 and info["model_mode"] == "qwen4" and info["vision_enabled"] is True
                 assert "fixture-secret" not in raw.decode()
 
-                payload = {"question": "巡检照片能用于骑行测速吗？", "dataset": "demo",
+                payload = {"question": "请结合这张巡检照片说明可用的核对路径。", "dataset": "demo",
                            "image": {"media_type": "image/png", "data": PNG_B64}}
                 status, raw = local("/ask", json.dumps(payload))
                 result = json.loads(raw)
                 assert status == 200 and result["routing"] == "model" and result["intent"] == "knowledge"
-                ref = result["events"][0]["data"]["citations"][0]
-                assert ref["page"] == 2 and "连续视频" in ref["quote"] and ref["sha256"]
+                assert result["events"][0]["tool"] == "knowledge"
+                assert result["events"][0]["data"]["citations"] == []
                 request = state["requests"][-1]["body"]
                 content = request["messages"][-1]["content"]
                 assert isinstance(content, list) and len(content) == 2
@@ -253,6 +253,39 @@ def test_qwen4_invalid_proposals_are_rejected():
             assert result["events"] == [] and result["plan"] == []
 
 
+def test_qwen4_speed_method_guard_keeps_local_evidence_and_stats_route_model():
+    state = {"tool": "cycling"}
+    with stub(state) as (_, base):
+        state["base"] = base
+        router = router_for(state)
+        with session(True) as ctx:
+            ctx = replace(ctx, router=router)
+            for question in ("巡检照片能用于骑行测速吗？", "巡检抽帧能用来测骑行速度吗？",
+                             "测速需要什么视频或证据？"):
+                result = ask(ctx, Turn(question=question, dataset="demo"))
+                assert result["intent"] == "knowledge" and result["routing"] == "rules"
+                assert result["plan"] == ["knowledge"]
+                assert result["events"][0]["tool"] == "knowledge"
+                assert state["requests"] == []
+            image = ImageInput.model_validate({"media_type": "image/png", "data": PNG_B64})
+            result = ask(ctx, Turn(question="巡检照片能用于骑行测速吗？", dataset="demo", image=image))
+            assert result["intent"] == "knowledge" and result["routing"] == "rules"
+            ref = result["events"][0]["data"]["citations"][0]
+            assert result["status"] == "ok" and ref["page"] == 2 and "连续视频" in ref["quote"]
+            assert state["requests"] == []
+            stats = ask(ctx, Turn(question="请统计这段骑行轨迹的速度", dataset="demo"))
+            assert stats["intent"] == "cycling" and stats["routing"] == "model"
+            assert stats["plan"] == ["cycling"] and stats["status"] == "ok"
+            assert stats["events"][0]["tool"] == "cycling" and "纳入 4 人" in stats["answer"]
+            assert len(state["requests"]) == 1
+            denied = ask(ctx, Turn(question="请统计这段骑行轨迹的速度", dataset="not-authorized"))
+            assert denied["intent"] == "cycling" and denied["routing"] == "model"
+            assert denied["status"] == "unavailable"
+            assert denied["events"][0]["data"] == {"reason": "select_authorized_dataset"}
+            assert "纳入" not in denied["answer"] and "越线率" not in denied["answer"]
+            assert len(state["requests"]) == 2
+
+
 def test_qwen4_service_failures_fall_back_to_local_rules():
     for variant in ({"status": 503}, {"delay": 0.4}):
         state = {"tool": "cycling"} | variant
@@ -261,15 +294,16 @@ def test_qwen4_service_failures_fall_back_to_local_rules():
             router = router_for(state, timeout=0.1)
             with session(True) as ctx:
                 ctx = replace(ctx, router=router)
-                result = ask(ctx, Turn(question="巡检照片能用于骑行测速吗？", dataset="demo"))
+                question = "请结合这张巡检照片说明可用的核对路径。"
+                result = ask(ctx, Turn(question=question, dataset="demo"))
                 assert result["routing"] == "model_unavailable" and result["plan"] == ["knowledge"]
-                ref = result["events"][0]["data"]["citations"][0]
-                assert ref["page"] == 2 and "连续视频" in ref["quote"]
+                assert result["events"][0]["data"]["citations"] == []
+                assert "没有足够依据" in result["answer"]
                 image = {"media_type": "image/png", "data": PNG_B64}
-                result = ask(ctx, Turn(question="巡检照片能用于骑行测速吗？", dataset="demo",
+                result = ask(ctx, Turn(question=question, dataset="demo",
                                        image=ImageInput.model_validate(image)))
                 assert result["routing"] == "model_unavailable"
-                assert result["events"][0]["data"]["citations"][0]["page"] == 2
+                assert result["events"][0]["data"]["citations"] == []
                 assert PNG_B64 not in json.dumps(result)
 
 

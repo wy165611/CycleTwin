@@ -161,14 +161,56 @@ const nonroad = await submitAndWait();
 check('browser_explicit_ui_nonroad', nonroad.answer && nonroad.answer.includes('无法判断')
   && nonroad.observation === '图片观察 · 不是检测或量测', nonroad);
 
-// Existing local RAG/normative path via auto model tool_calls, no image.
+// FIX4: the same method question text-only must stay local knowledge, not cycling stats.
 await setIntent('auto');
 await setQuestion('巡检照片能用于骑行测速吗？');
 const rag = await submitAndWait();
 check('browser_local_normative_path', rag.blockquotes.length === 1
   && rag.blockquotes[0].includes('PDF 第 2 页')
   && rag.quotes.some(q => q.includes('连续视频'))
-  && rag.answer.includes('原文摘录'), rag);
+  && rag.answer.includes('原文摘录')
+  && rag.text.includes('计划 文献检索')
+  && !rag.text.includes('骑行统计') && !rag.answer.includes('纳入')
+  && rag.observation === null && !rag.text.includes('图片观察'), rag);
+
+// FIX4: the same method question with an attached clear image also stays local knowledge.
+await setIntent('auto');
+await setQuestion('巡检照片能用于骑行测速吗？');
+await setFiles('road_crack.png');
+const methodImage = await submitAndWait();
+check('browser_speed_method_with_image_local', methodImage.observation === null
+  && methodImage.lastUser.includes('road_crack.png')
+  && methodImage.blockquotes.length === 1
+  && methodImage.blockquotes[0].includes('PDF 第 2 页')
+  && methodImage.quotes.some(q => q.includes('连续视频'))
+  && methodImage.answer.includes('原文摘录')
+  && methodImage.text.includes('计划 文献检索')
+  && !methodImage.text.includes('骑行统计') && !methodImage.answer.includes('纳入')
+  && !methodImage.text.includes('图片观察')
+  && !methodImage.text.includes('工具请求无效'), methodImage);
+
+// FIX4: an ordinary synonym method consultation with an image gets an honest local refusal.
+await setIntent('auto');
+await setQuestion('巡检抽帧能用来测骑行速度吗？');
+await setFiles('road_crack.png');
+const methodSyn = await submitAndWait();
+check('browser_speed_method_synonym_local', methodSyn.observation === null
+  && methodSyn.lastUser.includes('road_crack.png')
+  && methodSyn.answer.includes('没有足够依据')
+  && methodSyn.text.includes('计划 文献检索')
+  && !methodSyn.text.includes('骑行统计') && !methodSyn.answer.includes('纳入')
+  && methodSyn.blockquotes.length === 0
+  && !methodSyn.text.includes('图片观察')
+  && !methodSyn.text.includes('工具请求无效'), methodSyn);
+
+// FIX4: an explicit authorized trajectory statistics request still uses the model/data path.
+await setIntent('auto');
+await setQuestion('请统计这段骑行轨迹的速度');
+const speedStats = await submitAndWait();
+check('browser_speed_stats_authorized', speedStats.observation === null
+  && speedStats.answer.includes('纳入 4 人')
+  && speedStats.answer.includes('越线率')
+  && !speedStats.text.includes('工具请求无效'), speedStats);
 
 // Blind-test standard text question without image must stay local knowledge, not image observation.
 await setIntent('auto');

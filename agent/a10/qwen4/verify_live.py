@@ -262,30 +262,153 @@ def main():
                     cohort_included=(data.get("cohort") or {}).get("included"),
                     local_sha=bool(data.get("sha256")), key_leak=key in raw.decode("utf-8", "replace"))
 
-                # C3 image + knowledge: local PDF quote/page still comes from local RAG
+                # C3 FIX4: same method question, text-only and with the same synthetic image.
+                # Auto intent must stay local knowledge; the PDF page/quote still comes from local RAG.
+                method_q = "巡检照片能用于骑行测速吗？"
                 st, result, raw = client.request("POST", "/ask", {
-                    "question": "巡检照片能用于骑行测速吗？",
-                    "dataset": "demo", "intent": "auto",
+                    "question": method_q, "dataset": "demo", "intent": "auto"})
+                method_ev = event(result)
+                refs = (method_ev.get("data") or {}).get("citations") or []
+                ref = refs[0] if refs else {}
+                results["cases"]["C3_text_knowledge"] = dict(
+                    http=st, question=method_q, routing=result.get("routing"),
+                    intent=result.get("intent"), status=result.get("status"),
+                    plan=result.get("plan"), tool=method_ev.get("tool"),
+                    local_knowledge_path=(result.get("intent") == "knowledge"
+                                          and result.get("routing") == "rules"
+                                          and result.get("plan") == ["knowledge"]
+                                          and method_ev.get("tool") == "knowledge"),
+                    status_ok=result.get("status") == "ok",
+                    page=ref.get("page"),
+                    quote_has_expected=("连续视频" in (ref.get("quote") or "")),
+                    sha=bool(ref.get("sha256")),
+                    key_leak=key in raw.decode("utf-8", "replace"))
+                st, result, raw = client.request("POST", "/ask", {
+                    "question": method_q, "dataset": "demo", "intent": "auto",
                     "image": {"media_type": "image/png", "data": images["blue"]}})
-                refs = (event(result).get("data") or {}).get("citations") or []
+                method_ev = event(result)
+                refs = (method_ev.get("data") or {}).get("citations") or []
                 ref = refs[0] if refs else {}
                 results["cases"]["C3_image_knowledge"] = dict(
-                    http=st, routing=result.get("routing"), intent=result.get("intent"),
-                    status=result.get("status"), page=ref.get("page"),
+                    http=st, question=method_q, routing=result.get("routing"),
+                    intent=result.get("intent"), status=result.get("status"),
+                    plan=result.get("plan"), tool=method_ev.get("tool"),
+                    local_knowledge_path=(result.get("intent") == "knowledge"
+                                          and result.get("routing") == "rules"
+                                          and result.get("plan") == ["knowledge"]
+                                          and method_ev.get("tool") == "knowledge"),
+                    status_ok=result.get("status") == "ok",
+                    page=ref.get("page"),
                     quote_has_expected=("连续视频" in (ref.get("quote") or "")),
-                    sha=bool(ref.get("sha256")), image_echoed=images["blue"] in raw.decode("utf-8", "replace"),
+                    sha=bool(ref.get("sha256")),
+                    image_echoed=images["blue"] in raw.decode("utf-8", "replace"),
                     key_leak=key in raw.decode("utf-8", "replace"))
 
-                # C3b same synonym question with prefix: record known existing false reject, do not change matcher
+                # C3b same question with an evidence prefix: known matcher limit, now still local
+                # knowledge with zero citations and an honest refusal (no cycling/observation).
                 st, result, raw = client.request("POST", "/ask", {
-                    "question": "请检索本地文献：巡检照片能用于骑行测速吗？",
+                    "question": "请检索本地文献：" + method_q,
                     "dataset": "demo", "intent": "auto",
                     "image": {"media_type": "image/png", "data": images["blue"]}})
-                refs = (event(result).get("data") or {}).get("citations") or []
+                pre_ev = event(result)
+                pre_data = pre_ev.get("data") or {}
+                pre_answer = result.get("answer") or ""
                 results["cases"]["C3b_prefixed_synonym_known_reject"] = dict(
                     http=st, routing=result.get("routing"), intent=result.get("intent"),
-                    status=result.get("status"), page=(refs[0].get("page") if refs else None),
+                    status=result.get("status"), plan=result.get("plan"), tool=pre_ev.get("tool"),
+                    local_knowledge_path=(result.get("intent") == "knowledge"
+                                          and result.get("routing") == "rules"
+                                          and result.get("plan") == ["knowledge"]
+                                          and pre_ev.get("tool") == "knowledge"),
+                    evidence_guard=(result.get("status") == "no_evidence"
+                                    and pre_data.get("citations") == []
+                                    and pre_data.get("reason") == "insufficient"),
+                    answer_refusal=("没有足够依据" in pre_answer),
+                    not_observation=(result.get("intent") != "image_observation"
+                                     and "图片观察" not in pre_answer and "上传" not in pre_answer),
                     known_existing_evidence_limit=True, matcher_changed=False,
+                    key_leak=key in raw.decode("utf-8", "replace"))
+
+                # C3c ordinary synonym method consultation: must not run cycling statistics.
+                syn_q = "巡检抽帧能用来测骑行速度吗？"
+                st, result, raw = client.request("POST", "/ask", {
+                    "question": syn_q, "dataset": "demo", "intent": "auto",
+                    "image": {"media_type": "image/png", "data": images["road_crack"]}})
+                syn_ev = event(result)
+                syn_data = syn_ev.get("data") or {}
+                syn_answer = result.get("answer") or ""
+                results["cases"]["C3c_synonym_method_consult"] = dict(
+                    http=st, question=syn_q, routing=result.get("routing"),
+                    intent=result.get("intent"), status=result.get("status"),
+                    plan=result.get("plan"), tool=syn_ev.get("tool"),
+                    local_knowledge_path=(result.get("intent") == "knowledge"
+                                          and result.get("routing") == "rules"
+                                          and result.get("plan") == ["knowledge"]
+                                          and syn_ev.get("tool") == "knowledge"),
+                    evidence_guard=(result.get("status") == "no_evidence"
+                                    and syn_data.get("citations") == []
+                                    and syn_data.get("reason") == "insufficient"),
+                    answer_refusal=("没有足够依据" in syn_answer),
+                    not_cycling=("纳入" not in syn_answer and "越线率" not in syn_answer
+                                 and "cohort" not in syn_data and "records" not in syn_data),
+                    not_observation=(result.get("intent") != "image_observation"
+                                     and "图片观察" not in syn_answer and "上传" not in syn_answer),
+                    image_echoed=images["road_crack"] in raw.decode("utf-8", "replace"),
+                    key_leak=key in raw.decode("utf-8", "replace"))
+
+                # C3d evidence-needs method question, text-only.
+                needs_q = "测速需要什么视频或证据？"
+                st, result, raw = client.request("POST", "/ask", {
+                    "question": needs_q, "dataset": "demo", "intent": "auto"})
+                needs_ev = event(result)
+                needs_data = needs_ev.get("data") or {}
+                needs_answer = result.get("answer") or ""
+                results["cases"]["C3d_speed_needs_consult"] = dict(
+                    http=st, question=needs_q, routing=result.get("routing"),
+                    intent=result.get("intent"), status=result.get("status"),
+                    plan=result.get("plan"), tool=needs_ev.get("tool"),
+                    local_knowledge_path=(result.get("intent") == "knowledge"
+                                          and result.get("routing") == "rules"
+                                          and result.get("plan") == ["knowledge"]
+                                          and needs_ev.get("tool") == "knowledge"),
+                    evidence_guard=(result.get("status") == "no_evidence"
+                                    and needs_data.get("citations") == []
+                                    and needs_data.get("reason") == "insufficient"),
+                    answer_refusal=("没有足够依据" in needs_answer),
+                    not_cycling=("纳入" not in needs_answer and "越线率" not in needs_answer),
+                    key_leak=key in raw.decode("utf-8", "replace"))
+
+                # C3e explicit authorized trajectory statistics: the model path + existing
+                # local permission/data guard must remain reachable.
+                stats_q = "请统计这段骑行轨迹的速度"
+                st, result, raw = client.request("POST", "/ask", {
+                    "question": stats_q, "dataset": "demo", "intent": "auto"})
+                stats_ev = event(result)
+                stats_data = stats_ev.get("data") or {}
+                stats_answer = result.get("answer") or ""
+                results["cases"]["C3e_speed_stats_authorized"] = dict(
+                    http=st, question=stats_q, routing=result.get("routing"),
+                    intent=result.get("intent"), status=result.get("status"),
+                    plan=result.get("plan"), tool=stats_ev.get("tool"),
+                    cohort_included=(stats_data.get("cohort") or {}).get("included"),
+                    answer_has_cohort=("纳入 4 人" in stats_answer),
+                    local_sha=bool(stats_data.get("sha256")),
+                    key_leak=key in raw.decode("utf-8", "replace"))
+
+                # C3f explicit statistics without authorization: existing guard refuses.
+                st, result, raw = client.request("POST", "/ask", {
+                    "question": stats_q, "dataset": "not-authorized", "intent": "auto"})
+                denied_ev = event(result)
+                denied_data = denied_ev.get("data") or {}
+                denied_answer = result.get("answer") or ""
+                results["cases"]["C3f_speed_stats_unauthorized"] = dict(
+                    http=st, question=stats_q, routing=result.get("routing"),
+                    intent=result.get("intent"), status=result.get("status"),
+                    plan=result.get("plan"), tool=denied_ev.get("tool"),
+                    permission_guard=(result.get("status") == "unavailable"
+                                      and denied_data == {"reason": "select_authorized_dataset"}),
+                    no_data=("纳入" not in denied_answer and "越线率" not in denied_answer
+                             and "cohort" not in denied_data and "metrics" not in denied_data),
                     key_leak=key in raw.decode("utf-8", "replace"))
 
                 # C4 image + tools: Qwen4 tool_calls selects distress; local data decides count/id
@@ -501,29 +624,80 @@ def main():
                                                  "data": "A" * 5595000}})[0]
                 results["cases"]["C5_bounds"] = bad_checks
 
-                # C6 fallback: wrong key triggers 401 from the real loopback service -> local rules
+                # C6 FIX4: method consultation must stay local even when the model would fail
+                # auth; a generic non-method question still exercises model failure fallback.
                 wrong_router = Qwen4Router(base_url=args.base_url, model="ct-qwen4-candidate",
                                            api_key="wrong-key-" + "x" * 32, timeout=10, disable_thinking=True)
+                fallback_q = "请结合这张巡检照片说明可用的核对路径。"
                 with Running(replace(ctx, router=wrong_router), False) as fallback:
                     st, result, raw = fallback.request("POST", "/ask", {
-                        "question": "巡检照片能用于骑行测速吗？", "dataset": "demo", "intent": "auto",
+                        "question": method_q, "dataset": "demo", "intent": "auto",
                         "image": {"media_type": "image/png", "data": images["blue"]}})
-                    refs = (event(result).get("data") or {}).get("citations") or []
+                    ev = event(result)
+                    refs = (ev.get("data") or {}).get("citations") or []
                     ref = refs[0] if refs else {}
+                    results["cases"]["C6a_method_guard_before_bad_auth"] = dict(
+                        http=st, routing=result.get("routing"), intent=result.get("intent"),
+                        status=result.get("status"), plan=result.get("plan"), tool=ev.get("tool"),
+                        local_knowledge_path=(result.get("intent") == "knowledge"
+                                              and result.get("routing") == "rules"
+                                              and result.get("plan") == ["knowledge"]
+                                              and ev.get("tool") == "knowledge"),
+                        status_ok=result.get("status") == "ok", page=ref.get("page"),
+                        quote_has_expected=("连续视频" in (ref.get("quote") or "")),
+                        no_model_attempt=(result.get("routing") != "model_unavailable"),
+                        key_leak=key in raw.decode("utf-8", "replace"))
+                    st, result, raw = fallback.request("POST", "/ask", {
+                        "question": fallback_q, "dataset": "demo", "intent": "auto",
+                        "image": {"media_type": "image/png", "data": images["blue"]}})
+                    ev = event(result)
+                    data = ev.get("data") or {}
                     results["cases"]["C6_auth_fallback"] = dict(
                         http=st, routing=result.get("routing"), intent=result.get("intent"),
-                        status=result.get("status"), page=ref.get("page"),
-                        quote_has_expected=("连续视频" in (ref.get("quote") or "")),
+                        status=result.get("status"), plan=result.get("plan"), tool=ev.get("tool"),
+                        model_failure_fallback=(result.get("routing") == "model_unavailable"
+                                                and result.get("intent") == "knowledge"
+                                                and result.get("plan") == ["knowledge"]
+                                                and ev.get("tool") == "knowledge"),
+                        evidence_guard=(result.get("status") == "no_evidence"
+                                        and data.get("citations") == []),
+                        answer_refusal=("没有足够依据" in (result.get("answer") or "")),
                         key_leak=key in raw.decode("utf-8", "replace"))
 
                 dead_router = Qwen4Router(base_url="http://127.0.0.1:65534/v1", model="ct-qwen4-candidate",
                                           api_key="wrong-key-" + "x" * 32, timeout=1, disable_thinking=True)
                 with Running(replace(ctx, router=dead_router), False) as fallback:
                     st, result, raw = fallback.request("POST", "/ask", {
-                        "question": "巡检照片能用于骑行测速吗？", "dataset": "demo", "intent": "auto"})
+                        "question": method_q, "dataset": "demo", "intent": "auto"})
+                    ev = event(result)
+                    refs = (ev.get("data") or {}).get("citations") or []
+                    ref = refs[0] if refs else {}
+                    results["cases"]["C7a_method_guard_before_dead_model"] = dict(
+                        http=st, routing=result.get("routing"), intent=result.get("intent"),
+                        status=result.get("status"), plan=result.get("plan"), tool=ev.get("tool"),
+                        local_knowledge_path=(result.get("intent") == "knowledge"
+                                              and result.get("routing") == "rules"
+                                              and result.get("plan") == ["knowledge"]
+                                              and ev.get("tool") == "knowledge"),
+                        status_ok=result.get("status") == "ok", page=ref.get("page"),
+                        quote_has_expected=("连续视频" in (ref.get("quote") or "")),
+                        no_model_attempt=(result.get("routing") != "model_unavailable"),
+                        key_leak=key in raw.decode("utf-8", "replace"))
+                    st, result, raw = fallback.request("POST", "/ask", {
+                        "question": fallback_q, "dataset": "demo", "intent": "auto"})
+                    ev = event(result)
+                    data = ev.get("data") or {}
                     results["cases"]["C7_unreachable_fallback"] = dict(
                         http=st, routing=result.get("routing"), intent=result.get("intent"),
-                        status=result.get("status"))
+                        status=result.get("status"), plan=result.get("plan"), tool=ev.get("tool"),
+                        model_failure_fallback=(result.get("routing") == "model_unavailable"
+                                                and result.get("intent") == "knowledge"
+                                                and result.get("plan") == ["knowledge"]
+                                                and ev.get("tool") == "knowledge"),
+                        evidence_guard=(result.get("status") == "no_evidence"
+                                        and data.get("citations") == []),
+                        answer_refusal=("没有足够依据" in (result.get("answer") or "")),
+                        key_leak=key in raw.decode("utf-8", "replace"))
 
         # C8 default offline unchanged
         os.environ["CT_ENABLE_MODEL"] = "0"

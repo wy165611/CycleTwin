@@ -215,3 +215,45 @@ ct-venv/bin/python agent/a10/qwen4/browser_serve.py \
 # 本地：ssh -N -L 127.0.0.1:8781:127.0.0.1:8781 dsw-a10
 node agent/a10/qwen4/browser_check.mjs <synthetic-image-dir> browser_result_fix3.json
 ```
+
+## CT-Q4-A10-01-FIX4-DSH：巡检影像测速方法咨询边界（2026-12-16）
+
+仅修草稿 PR #15 的正常问法：同一清晰合成图上传后问“巡检照片能用于骑行测速吗？”，原自动路由误跑 `cycling` 样本统计。现在把它作为方法／依据咨询，有图或无图都走现有本地 `knowledge` 证据；真实明确的轨迹统计和原有守卫不变。只用合成图、临时合成数据和既有健康 A10 回环服务做低量只读复测，未重启或切换模型、未改 MTP／显存配置、生产入口、网络或权限。脱敏实测见 [results_fix4.json](results_fix4.json) 与 [browser_result_fix4.json](browser_result_fix4.json)。
+
+### 实现
+
+- `agent/core.py` 增窄辅助 `speed_method_requested(question)`：只在明确出现巡检照片／图片／影像／视频／抽帧等媒体词与“能否／是否适合／能用于…”等能力询问、或“测速需要什么视频／证据”等依据询问，并带“测速”或“计算／统计速度”等测速表达时返回真；不把泛化“速度”、超速检测、规范问题或图片观察问题纳入。`classify` 仅在自动任务中、显式任务与 `standard_requested` 之后、图片观察／模型／旧规则之前增加这一分支，不改其他优先级，也不改 2 FPS 巡检抽帧用途或科研采集口径。
+- 证据仍只由原有本地 `retrieve/select` 与原证据守卫确认：精确方法问句命中真实合成 PDF 第 2 页原文；加前缀、同义方法咨询、证据需求咨询不命中时保持 `knowledge/rules/no_evidence`，零引用并诚实拒答，未放宽匹配或伪造来源。明确“请统计这段骑行轨迹的速度”仍由模型识别为 `cycling` 并走原授权数据／工具与权限守卫；未授权数据集仍 `unavailable`（`select_authorized_dataset`），不会被方法规则抢占。
+- 回归新增于 `agent/tests/test_observation.py`（窄匹配、文本／带图方法路由与零模型请求、显式观察不被抢占）与 `agent/tests/test_qwen4.py`（原图片工具传输改用通用问题；方法问句零模型请求；授权统计 `纳入 4 人`；未授权统计拒绝；坏鉴权／死模型时方法问句先走本地、通用问题仍 `model_unavailable` 回退）。`verify_live.py` 新增 C3 文本／带图、C3b 前缀、C3c 同义、C3d 证据需求、C3e/C3f 统计授权与拒绝、C6a/C7a 先本地守卫；`browser_check.mjs` 加强 `browser_local_normative_path` 并新增 3 个 UI 检查。原显式图片观察、正向／否定规范路由、受控枚举与所有边界拒绝保持。
+
+### 实测（真实 A10 Qwen4，仅合成输入）
+
+- 真机只读：`verify_live.py` 退出码 0（PID 131420，`127.0.0.1:8770`，健康 200；GPU 显存 16679/23028 MiB 与先前一致，未重启）。C3 纯文本和同一 `road_crack.png` 附图均为 `knowledge/rules/ok`、`plan=[knowledge]`、第 2 页、原文含“连续视频”、sha 验证通过，`local_knowledge_path=true`；无 `cycling`、无纳入人数。C3c 同义“巡检抽帧能用来测骑行速度吗？”带图及 C3d“测速需要什么视频或证据？”纯文本均为 `knowledge/rules/no_evidence`、零引用、拒绝作答，无统计／观察；C3b 前缀同义仍按既有匹配器 `no_evidence`（已知 C3 边界未改）。C3e“请统计这段骑行轨迹的速度”授权演示数据为 `model/cycling/ok`、`tool=cycling`、纳入 4 人；C3f 同一问句未授权数据集为 `model/cycling/unavailable`、`select_authorized_dataset`、`permission_guard=true`、无数据泄露。C1/C2/C4/C9-C15 原结果保持（含显式／否定规范、双图及两幅不同图的受控视觉结果、模糊／非道路无法判断、缺图诚实提示、失败不编造、URL／多图／超限 8 项 400、默认离线、C6/C7 通用问题回退）。
+- 浏览器：本机 Chrome 159.0.8154.60 headless CDP 经临时 localhost 转发访问远程临时合成演示应用（真实 A10，测后关闭），**18 / 18** 通过。新增：`browser_speed_method_with_image_local`（同题 + `road_crack.png` → `原文摘录见《合成巡检笔记.pdf》第 2 页…`、1 条第 2 页引用、`计划 文献检索`、无 `骑行统计`／纳入）；`browser_speed_method_synonym_local`（同义方法问句带图 → `没有足够依据。`、`无证据`、无引用、无统计／观察）；`browser_speed_stats_authorized`（纯文本明确统计 → `纳入 4 人。…越线率 33.33%…`）。`browser_local_normative_path` 已加强为同样检查纯文本方法问句走本地证据；原 15 项（含否定／正向规范、显式观察、授权数据、360px 移动视口）均保留通过。
+- 回归：本地 `pytest -q agent/tests` → **122 passed**；远程 Linux 隔离拷贝 → **122 passed**；`pytest -q agent/a10/phase3/test_verify.py` → 本地 **20 passed, 20 subtests passed**，远程 **20 passed**；`node --check`、`git diff --check` 通过。`image_echoed=false` 与 FIX3 一致，表示原图未回显，并非泄漏或失败。
+
+### 未验证 / 已知边界
+
+- 只用合成纹理图与临时合成数据／索引；未用真实道路照片、真实采集数据、真实文献或真实测速数据，不宣称巡检影像可测速或已做性能评测；不改既有 2 FPS 巡检抽帧口径。
+- 方法守卫是窄规则，不是通用意图系统：只覆盖明确的巡检照片／图片／影像／视频／抽帧能力或证据需求问法；未穷举其他自然语言改写、其他“速度”泛问或同义表达。未命中时仍按原模型路由。
+- 精确方法问句才命中第 2 页真实合成原文；前缀、同义方法与证据需求问句诚实无引用。C3 前缀同义误拒保留未扩大范围；未新增或改写证据匹配规则。
+- 复用既有 PID 131420 A10 服务，只做低量只读 API／浏览器复测；未重启、切换模型、改 MTP／显存、重跑吞吐或 32K 上下文，未改生产入口、网络或权限，未新建实例或安装大件。
+- 远程无浏览器；只验证本机 Chrome 1280×900 与 360px 视口，未验证其他浏览器或真实手机；Dot/Astra Ultra 尚未做本 FIX4 独立验收。
+
+### 复跑命令（FIX4）
+
+```bash
+python -m pytest -q agent/tests              # 122 passed
+python -m pytest -q agent/a10/phase3/test_verify.py  # 20 passed, 20 subtests passed
+
+# A10 只读联测（远程 dsw-a10，密钥进程内读取不打印）
+ct-venv/bin/python agent/a10/qwen4/verify_live.py \
+  --key-file /mnt/workspace/qwen4-35b-a3b/run/api_key \
+  --base-url http://127.0.0.1:8770/v1 --out logs/verify_live_fix4.json
+
+# 浏览器核对：临时合成演示应用 + 本机 Chrome headless（结束后清理）
+ct-venv/bin/python agent/a10/qwen4/browser_serve.py \
+  --key-file /mnt/workspace/qwen4-35b-a3b/run/api_key --port 8781
+# 本地：ssh -N -L 127.0.0.1:8781:127.0.0.1:8781 dsw-a10
+node agent/a10/qwen4/browser_check.mjs <synthetic-image-dir> browser_result_fix4.json
+```
