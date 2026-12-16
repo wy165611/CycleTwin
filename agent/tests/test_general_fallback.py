@@ -719,9 +719,9 @@ def test_previous_repeat_still_wins_over_general_context():
     assert "general_explanation" not in result
 
 
-def test_model_history_keeps_only_bounded_trailing_chat_pairs():
+def test_model_history_keeps_full_safe_chat_trace_with_content_free_boundaries():
     from agent.context_budget import measure_context
-    from agent.conversation import model_history
+    from agent.conversation import HISTORY_BOUNDARY, model_history
 
     chats = [
         {"question": f"问题{i}", "answer": f"回答{i}", "kind": "chat",
@@ -729,27 +729,71 @@ def test_model_history_keeps_only_bounded_trailing_chat_pairs():
         for i in range(4)
     ]
     assert model_history(chats) == [
+        {"role": "user", "content": "问题0"}, {"role": "assistant", "content": "回答0"},
+        {"role": "user", "content": "问题1"}, {"role": "assistant", "content": "回答1"},
         {"role": "user", "content": "问题2"}, {"role": "assistant", "content": "回答2"},
         {"role": "user", "content": "问题3"}, {"role": "assistant", "content": "回答3"},
     ]
-    assert model_history([
-        {"question": "旧问答", "answer": "不会发送", "kind": "chat", "general": True},
-        {"question": "查记录", "answer": "上一轮使用本地工具", "kind": "tool",
+    old = "第一轮普通问答"
+    after = "工具轮之后的普通问答"
+    mixed = [
+        {"question": old, "answer": "第一轮回答", "kind": "chat", "general": True},
+        {"question": "查询记录", "answer": "不应发送的工具数据", "kind": "tool",
          "general": False},
-        {"question": "当前问题", "answer": "当前回答", "kind": "chat", "general": False},
-    ]) == [{"role": "user", "content": "当前问题"},
-           {"role": "assistant", "content": "当前回答"}]
-    assert model_history([{"question": "x", "answer": "y", "kind": "tool"}]) == []
+        {"question": "这是澄清", "answer": "不应发送的澄清原文", "kind": "clarify",
+         "general": False},
+        {"question": after, "answer": "工具轮后的回答", "kind": "chat", "general": False},
+    ]
+    safe = model_history(mixed)
+    assert safe == [
+        {"role": "user", "content": old}, {"role": "assistant", "content": "第一轮回答"},
+        {"role": "assistant", "content": HISTORY_BOUNDARY},
+        {"role": "user", "content": after}, {"role": "assistant", "content": "工具轮后的回答"},
+    ]
+    sent = json.dumps(safe, ensure_ascii=False)
+    assert "查询记录" not in sent and "工具数据" not in sent
+    assert "这是澄清" not in sent and "澄清原文" not in sent
 
+    plain_chats = [
+        {"question": f"问题{i}", "answer": f"回答{i}", "kind": "chat", "general": False}
+        for i in range(4)
+    ]
     empty = measure_context(None, [], "当前追问", False)
-    with_history = measure_context(None, chats, "当前追问", False)
-    last_pair = measure_context(None, chats[-2:], "当前追问", False)
-    assert with_history == last_pair
-    assert with_history["used_tokens"] > empty["used_tokens"]
+    with_history = measure_context(None, plain_chats, "当前追问", False)
+    last_pair = measure_context(None, plain_chats[-2:], "当前追问", False)
+    assert with_history["used_tokens"] > last_pair["used_tokens"]
+    assert last_pair["used_tokens"] > empty["used_tokens"]
     tool_only = measure_context(
         None, [{"question": "x", "answer": "不应发送的旧数据", "kind": "tool"}],
         "当前追问", False)
-    assert tool_only == empty
+    assert tool_only["used_tokens"] > empty["used_tokens"]
+
+
+def test_model_history_does_not_truncate_long_questions_or_old_chat_rounds():
+    from agent.context_budget import _probe_bodies
+    from agent.conversation import model_history
+
+    long_question = "第一轮问句：" + "很长" * 150 + "尾巴合成代号：海盐。"
+    assert len(long_question) > 120
+    history = [
+        {"question": long_question, "answer": "第一轮完整回答。", "kind": "chat",
+         "general": False},
+    ] + [
+        {"question": f"第{i}轮普通聊天", "answer": f"第{i}轮完整回答", "kind": "chat",
+         "general": False}
+        for i in range(2, 19)
+    ]
+    safe = model_history(history)
+    assert len(safe) == 36
+    assert safe[0] == {"role": "user", "content": long_question}
+    assert safe[1] == {"role": "assistant", "content": "第一轮完整回答。"}
+    assert safe[-1] == {"role": "assistant", "content": "第18轮完整回答"}
+    probes = _probe_bodies(history, "当前追问", False)
+    for body in probes[:2]:
+        messages = body["messages"]
+        assert messages[1:-1] == safe
+        assert messages[1]["content"] == long_question
+        assert messages[-1]["content"] == "当前追问"
 
 
 def test_context_budget_uses_the_exact_general_prompt_with_short_context():
@@ -1063,6 +1107,107 @@ def test_context_limit_keeps_history_and_allows_a_fresh_session(monkeypatch):
                 assert allowed.status_code == 200
                 assert allowed.json()["intent"] == "chat"
                 assert client.get(f"/session/{sid}").json()["turn_count"] == 1
+        finally:
+            server.shutdown()
+            server.server_close()
+            thread.join()
+
+
+def test_http_five_rounds_send_full_history_and_count_the_same_messages():
+    state = {"tool": "chat"}
+    with qwen_stub(state) as base, session(True) as ctx:
+        ctx = replace(ctx, router=router_for(base))
+        server = make_server(ctx, 0, True)
+        thread = Thread(target=server.serve_forever, args=(0.02,), daemon=True)
+        thread.start()
+        url = f"http://127.0.0.1:{server.server_port}"
+        try:
+            with httpx.Client(base_url=url, headers={"Origin": url},
+                              trust_env=False, timeout=10) as client:
+                sid = client.post("/session", json={}).json()["session_id"]
+                first_question = "请记住第一轮合成代号：青松。" + "青松" * 70
+                first = client.post("/ask", json={
+                    "question": first_question, "dataset": "demo", "session_id": sid})
+                assert first.status_code == 200
+                for label in "二三四五":
+                    response = client.post("/ask", json={
+                        "question": f"第{label}轮普通聊天：请继续记住合成代号青松。",
+                        "dataset": "demo", "session_id": sid})
+                    assert response.status_code == 200
+                    assert response.json()["status"] == "ok"
+                    fifth = response
+
+                chat_body = state["requests"][-1]
+                classify_body = state["requests"][-2]
+                assert is_chat_body(chat_body) and not is_chat_body(classify_body)
+                assert len(chat_body["messages"]) == 10
+                assert chat_body["messages"][1]["content"] == first_question
+                assert chat_body["messages"][2]["content"] == VALID_CHAT["text"]
+                assert len(first_question) > 120
+                assert fifth.json()["context"]["used_tokens"] > \
+                    first.json()["context"]["used_tokens"]
+
+                # The three tokenize calls made for the fifth turn are the exact
+                # messages later sent in its classify and chat requests.
+                probes = state["tokenize_requests"][-3:]
+                assert json.loads(probes[0]["content"])["messages"] == chat_body["messages"]
+                assert json.loads(probes[1]["content"])["messages"] == classify_body["messages"]
+
+                shown = client.get(f"/session/{sid}").json()
+                assert shown["turn_count"] == 5
+                assert shown["messages"][0]["question"] == first_question
+        finally:
+            server.shutdown()
+            server.server_close()
+            thread.join()
+
+
+def test_http_tool_turn_is_only_a_boundary_and_old_chat_still_reaches_model(monkeypatch):
+    from agent.conversation import HISTORY_BOUNDARY
+
+    leaked_document = "仅测试用的合成文献名"
+
+    def fake_knowledge(ctx, turn):
+        return Result(status="ok", data={
+            "citations": [{"document": leaked_document, "page": 99}],
+        })
+
+    monkeypatch.setitem(TOOLS, "knowledge", fake_knowledge)
+    state = {"tool": "chat"}
+    with qwen_stub(state) as base, session(True) as ctx:
+        ctx = replace(ctx, router=router_for(base))
+        server = make_server(ctx, 0, True)
+        thread = Thread(target=server.serve_forever, args=(0.02,), daemon=True)
+        thread.start()
+        url = f"http://127.0.0.1:{server.server_port}"
+        try:
+            with httpx.Client(base_url=url, headers={"Origin": url},
+                              trust_env=False, timeout=10) as client:
+                sid = client.post("/session", json={}).json()["session_id"]
+                first = client.post("/ask", json={
+                    "question": "请记住第一轮合成代号：青松。",
+                    "dataset": "demo", "session_id": sid})
+                assert first.status_code == 200
+                tool = client.post("/ask", json={
+                    "question": "请看一份本地合成依据", "dataset": "demo",
+                    "intent": "knowledge", "session_id": sid})
+                assert tool.status_code == 200
+                assert leaked_document in tool.json()["answer"]
+
+                follow = client.post("/ask", json={
+                    "question": "现在继续刚才的聊天，请回忆第一轮代号。",
+                    "dataset": "demo", "session_id": sid})
+                assert follow.status_code == 200 and follow.json()["intent"] == "chat"
+                body = state["requests"][-1]
+                assert is_chat_body(body)
+                messages = body["messages"]
+                assert messages[1]["content"] == "请记住第一轮合成代号：青松。"
+                assert messages[2]["content"] == VALID_CHAT["text"]
+                assert messages[3]["content"] == HISTORY_BOUNDARY
+                encoded = json.dumps(messages, ensure_ascii=False)
+                assert "青松" in encoded
+                assert "本地合成依据" not in encoded
+                assert leaked_document not in encoded
         finally:
             server.shutdown()
             server.server_close()

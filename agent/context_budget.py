@@ -11,8 +11,8 @@ from .conversation import model_history
 from .model import (
     CHAT_MAX_TOKENS, CHAT_SCHEMA, CHAT_SCHEMA_NAME, CHAT_SYSTEM, CLASSIFY_SYSTEM,
     GENERAL_SCHEMA, GENERAL_SCHEMA_NAME, GENERAL_SYSTEM, OBSERVATION_SCHEMA,
-    OBSERVATION_SYSTEM, QWEN4_MAX_QUESTION_CHARS, Qwen4Router, general_prompt_parts,
-    qwen4_tools,
+    OBSERVATION_SYSTEM, QWEN4_MAX_QUESTION_CHARS, QWEN4_MAX_TOKENS, Qwen4Router,
+    general_prompt_parts, qwen4_tools,
 )
 
 CONTEXT_WINDOW_TOKENS = 16384
@@ -59,7 +59,7 @@ def _probe_bodies(history, question, has_image):
                 "name": CHAT_SCHEMA_NAME, "strict": True, "schema": CHAT_SCHEMA}},
         },
         {
-            "max_tokens": 64,
+            "max_tokens": QWEN4_MAX_TOKENS,
             "messages": [{"role": "system", "content": CLASSIFY_SYSTEM}, *past,
                          {"role": "user", "content": prompt}],
             "tools": qwen4_tools(), "tool_choice": "required", "parallel_tool_calls": False,

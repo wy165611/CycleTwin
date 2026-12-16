@@ -132,6 +132,7 @@ def test_qwen4_requires_loopback_v1_url():
     ok = Qwen4Router(base_url="http://127.0.0.1:8770/v1", model="ct-qwen4-candidate",
                      api_key="fixture-secret", timeout=5)
     assert ok.disable_thinking is True
+    assert ok.classify_thinking is True
     assert "fixture-secret" not in repr(ok) and "fixture-secret" not in str(ok.model_dump())
     assert [tool["function"]["name"] for tool in qwen4_tools()] == [
         *INTENTS.json_schema()["enum"], "chat"]
@@ -148,9 +149,11 @@ def test_qwen4_text_tool_call_uses_local_tools_only():
         assert capture["path"] == "/v1/chat/completions"
         assert capture["headers"]["Authorization"] == "Bearer fixture-secret"
         assert body["model"] == "ct-qwen4-candidate" and body["temperature"] == 0
-        assert body["max_tokens"] == 64
+        assert body["max_tokens"] == 256
         assert body["tool_choice"] == "required" and body["parallel_tool_calls"] is False
-        assert body["chat_template_kwargs"] == {"enable_thinking": False}
+        # Classification may use a short thinking trace; other Qwen4 calls
+        # still keep thinking disabled by default.
+        assert "chat_template_kwargs" not in body
         assert {tool["function"]["name"] for tool in body["tools"]} == {
             *INTENTS.json_schema()["enum"], "chat"}
         assert [m["role"] for m in body["messages"]] == ["system", "user"]

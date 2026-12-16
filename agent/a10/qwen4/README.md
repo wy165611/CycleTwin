@@ -4,7 +4,7 @@
 
 CT-Q4-GENERAL-FALLBACK-01（FIX3：普通追问承接上一轮通用解释，有据仍引用；Qwen4 受约束生成短解释并在本地校验）的无依据通用解释验收、实测数与未验证边界见 [general-fallback.md](general-fallback.md)。
 
-CT-Q4-MULTITURN-01（服务端有界多轮会话、Qwen4 直接短答、普通轮零工具与 16K 上下文预算）的实测与边界见 [multiturn.md](multiturn.md)，页面截图见 [multiturn.png](multiturn.png)；FIX3 的 [general-fallback.md](general-fallback.md) 为之前基线报告。
+CT-Q4-MULTITURN-01（服务端有界多轮会话、Qwen4 直接短答、普通轮零工具与 16K 上下文预算）的实测与边界见 [multiturn.md](multiturn.md)，页面截图见 [multiturn.png](multiturn.png)；FIX1（完整安全聊天轨迹保留到上下文预算）见 [multiturn-fix1.md](multiturn-fix1.md)；FIX3 的 [general-fallback.md](general-fallback.md) 为之前基线报告。
 
 ## 当前状态（2026-12-16）
 
@@ -304,13 +304,17 @@ ct-venv/bin/python agent/a10/qwen4/browser_serve.py \
 node agent/a10/qwen4/browser_check.mjs <absolute-synthetic-image-dir> browser_result_fix5.json
 ```
 
-## CT-Q4-MULTITURN-01：正常多轮 Qwen4 Agent（2026-12-16）
+## CT-Q4-MULTITURN-01：正常多轮 Qwen4 Agent（2026-12-16，首版）
 
 按用户要求补齐“普通对话不跳工具”。在显式 Qwen4 模式、自动且无图的请求中，清楚的路面概念先由模型分类，再直接走受约束的 `general_explanation`；问候、普通聊天和承接/纠正由约束 JSON `chat` 路由直接回答。普通轮的 `plan=[]`、`events=[]`、无 citations；仍显示“Qwen4 通用解释 · 未检索到依据”“非规范引用”。明确规范/出处、标准值、路面记录、统计、图像、C3 测速方法及混合请求仍按原证据/工具/权限守卫；客户端提交的历史字段一律拒绝。详见 [multiturn.md](multiturn.md)。
 
-- **会话与预算**：`agent/conversation.py` 用服务器内存有界会话（32 字符随机 ID、1800 s 滑动 TTL、32 会话/20 轮、字节上限）保存短问答；同一标签页刷新可恢复，新会话、清除、换数据集隔离，过期/清除返回 404 而不无声复活。旧 `previous`/`general_context` 客户端回交取消。`agent/context_budget.py` 对候选路由 JSON 调既有回环 `/tokenize` 取最大 token 数，另加 512 输出预留和 128 安全余量（图像另留 4096）；80% 提示，超 16K 前阻断并保留历史，新建会话可继续。模型只收到尾部最多 4 条普通 chat 问答（问题 ≤120 字/回答 ≤600 字），不发送引用、工具输出、图片或全历史。
+- **会话与预算**：`agent/conversation.py` 用服务器内存有界会话（32 字符随机 ID、1800 s 滑动 TTL、32 会话/20 轮、字节上限）保存短问答；同一标签页刷新可恢复，新会话、清除、换数据集隔离，过期/清除返回 404 而不无声复活。旧 `previous`/`general_context` 客户端回交取消。`agent/context_budget.py` 对候选路由 JSON 调既有回环 `/tokenize` 取最大 token 数，另加 512 输出预留和 128 安全余量（图像另留 4096）；80% 提示，超 16K 前阻断并保留历史，新建会话可继续。**首版**模型只收到尾部最多 4 条普通 chat 问答（问题 ≤120 字/回答 ≤600 字）；FIX1 已移除这两个固定窗口，改为完整安全轨迹加无内容边界直至预算，见 [multiturn-fix1.md](multiturn-fix1.md)。
 - **实测**：`pytest -q agent/tests` **208 passed**（9.59 s），相关两文件 **85 passed**（79+6）。独立临时 app + 全新无头 Chrome 159 的 19 项检查中 18 项通过，唯一失败是临时 app 重启导致旧 `sessionStorage` 会话过期；同浏览器新开上下文初始状态检查 1 项通过。依次输入“坍塌是什么病害？”→“但是也有水泥路坍塌呀”→ 代词追问，均 `intent=chat`、零工具/零引用、无 synthetic-road；刷新短历史恢复、新会话/清除/双会话隔离通过。截图 1280×980：`multiturn.png`（sha256 `d729b97a67fdff20995c7bf7485bccf7812f1051dd9cb9f5e0c9056bd071e73d`）。
 - **真实 A10 推理共 8 次**（合成文本，未上传图片）：计数临时 app 记 6 次（2 classify + 3 general + 1 chat；耗时 2605/2364、3847/5798/2832、2765 ms，prompt/completion tokens 749/14、575/93、727/88、722/86、746/14、328/20），另有直调诊断 2 次（1 classify + 1 general）；45 次 `/tokenize` 仅作预算，不计生成。服务 PID/参数未变，未重启、未切档；报告仅含合成夹具。
 - **未验证**：单进程内存会话、单线程 HTTPServer，无跨进程/多租户/性能压力；会话 ID 等价 bearer 而服务无账户认证；分词器预算为估算可能偏保守；真实图片预算路径未上 A10；规范/数据/图像/C3/超时边界主要由离线模拟覆盖。本轮回归没有实际请求用户 18781 页面，不动 #15/main，不合并 PR #17。
 
 复跑命令（在 worktree 根）：`../ct-venv/bin/pytest -q agent/tests`、`python -m py_compile agent/conversation.py agent/context_budget.py`、`git diff --check`。临时 app和浏览器脚本仅用于本轮验收，已清理，不入库。
+
+## CT-Q4-MULTITURN-01-FIX1：会话记忆保留到上下文限额（2026-12-16）
+
+首版把模型历史固定截为 2 轮、单问 120 字，并在工具/澄清轮停止取历史。FIX1 取消固定裁剪：完整保留本会话已经服务器校验的安全普通聊天问答到 16K 预算上限；工具、规范、图像、澄清轮只保留一条无内容的固定 `assistant` 边界，既不清除更早聊天，也不回传工具原文、引用、数据或图片。`context_budget.py` 使用同一份 `model_history` 和实际候选请求（含 Qwen4 分类器 `max_tokens=256`）估算；80% 提示、超限前 409 且保留历史。Qwen4 分类器为稳定产生 `tool_calls` 保留短思考，chat/通用解释/图片观察仍关闭思考；`CHAT_SYSTEM` 允许对普通闲聊简短回应并沿用自己在本会话听到的称呼/代号。详见 [multiturn-fix1.md](multiturn-fix1.md)。

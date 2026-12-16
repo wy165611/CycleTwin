@@ -15,11 +15,12 @@ MAX_SESSION_TURNS = 20
 MAX_SESSION_BYTES = 250_000
 MAX_TOTAL_BYTES = 4_000_000
 TURN_RESULT_RESERVE_BYTES = 16_384
-HISTORY_QUESTION_CHARS = 120
-MODEL_HISTORY_MESSAGES = 4
-MODEL_HISTORY_ANSWER_CHARS = 600
 TOOL_INTENTS = frozenset({"knowledge", "distress", "cycling", "draft", "risk",
                           "simulation", "optimization"})
+HISTORY_BOUNDARY = (
+    "[上下文边界] 前一轮是工具、规范、图片或澄清记录；仅保留此标记，"
+    "不带入其问题、结果、原文、引用、数据、图片或授权，也不作为证据。"
+)
 
 
 class SessionLimit(ValueError):
@@ -156,53 +157,52 @@ def history_entry(question, result):
     """Build the small, model-facing summary; never copy citations or tool records."""
     intent = result.get("intent")
     routing = result.get("routing")
-    short_question = question[:HISTORY_QUESTION_CHARS]
     if result.get("general_explanation"):
-        return {"question": short_question, "answer": result.get("answer", ""),
+        return {"question": question, "answer": result.get("answer", ""),
                 "kind": "chat", "general": True}
     if routing == "chat" or intent == "chat":
-        return {"question": short_question, "answer": result.get("answer", ""),
+        return {"question": question, "answer": result.get("answer", ""),
                 "kind": "chat", "general": bool(result.get("general_explanation"))}
     if routing == "clarify":
-        return {"question": short_question, "answer": result.get("answer", ""),
+        return {"question": question, "answer": result.get("answer", ""),
                 "kind": "clarify", "general": False}
     if intent == "image_observation":
-        return {"question": short_question,
+        return {"question": question,
                 "answer": "上一轮是图片观察；图片和观察结果不进入聊天上下文。",
                 "kind": "image", "general": False}
     plan = result.get("plan") or []
     if plan:
         summary = "上一轮使用本地工具 " + "/".join(str(item) for item in plan)
         summary += "；只保留工具名和状态，不发送原文、记录、引用或图片。"
-        return {"question": short_question, "answer": summary, "kind": "tool", "general": False}
-    return {"question": short_question, "answer": "上一轮未生成可引用的回答。",
+        return {"question": question, "answer": summary, "kind": "tool", "general": False}
+    return {"question": question, "answer": "上一轮未生成可引用的回答。",
             "kind": "other", "general": False}
 
 
 def model_history(history):
-    """Return only the trailing short chat Q&A, bounded and without tool output.
+    """Return the safe chat trace and a minimal boundary for non-chat turns.
 
-    Tool summaries, clarifications and any earlier turns before a non-chat turn
-    are deliberately excluded: they are neither conversational context nor
-    evidence for the current request.
+    Chat questions are already capped at ``Turn.question`` max length, chat
+    answers pass their validators, and non-chat turns contribute only one
+    content-free boundary marker.  The 16K budget (not a fixed truncation
+    window) decides whether this turn can be sent at all.
     """
     if not isinstance(history, (list, tuple)):
         return []
     messages = []
-    for entry in reversed(history):
-        if not isinstance(entry, dict) or entry.get("kind") != "chat":
-            break
-        question = entry.get("question")
-        answer = entry.get("answer")
-        if (not isinstance(question, str) or not isinstance(answer, str)
-                or not question or not answer):
-            break
-        pair = [{"role": "user", "content": question[:HISTORY_QUESTION_CHARS]},
-                {"role": "assistant", "content": answer[:MODEL_HISTORY_ANSWER_CHARS]}]
-        messages = pair + messages
-        if len(messages) >= MODEL_HISTORY_MESSAGES:
-            break
-    return messages[-MODEL_HISTORY_MESSAGES:]
+    for entry in history:
+        question = entry.get("question") if isinstance(entry, dict) else None
+        answer = entry.get("answer") if isinstance(entry, dict) else None
+        if (isinstance(entry, dict) and entry.get("kind") == "chat"
+                and isinstance(question, str) and question
+                and isinstance(answer, str) and answer):
+            messages.append({"role": "user", "content": question})
+            messages.append({"role": "assistant", "content": answer})
+            continue
+        if messages and messages[-1]["content"] == HISTORY_BOUNDARY:
+            continue
+        messages.append({"role": "assistant", "content": HISTORY_BOUNDARY})
+    return messages
 
 
 def display_result(result):
