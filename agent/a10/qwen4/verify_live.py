@@ -378,9 +378,9 @@ def main():
                     not_cycling=("纳入" not in needs_answer and "越线率" not in needs_answer),
                     key_leak=key in raw.decode("utf-8", "replace"))
 
-                # C3e explicit authorized trajectory statistics: the model path + existing
-                # local permission/data guard must remain reachable.
-                stats_q = "请统计这段骑行轨迹的速度"
+                # C3e/C3f FIX5: a polite tail ("可以吗") on an explicit statistics request must
+                # still reach the model path + existing local permission/data guard.
+                stats_q = "请根据已授权的骑行视频轨迹统计骑行速度，可以吗？"
                 st, result, raw = client.request("POST", "/ask", {
                     "question": stats_q, "dataset": "demo", "intent": "auto"})
                 stats_ev = event(result)
@@ -395,7 +395,8 @@ def main():
                     local_sha=bool(stats_data.get("sha256")),
                     key_leak=key in raw.decode("utf-8", "replace"))
 
-                # C3f explicit statistics without authorization: existing guard refuses.
+                # C3f same request without authorization: the existing guard refuses; text
+                # "已授权" does not authorize the dataset.
                 st, result, raw = client.request("POST", "/ask", {
                     "question": stats_q, "dataset": "not-authorized", "intent": "auto"})
                 denied_ev = event(result)
@@ -410,6 +411,39 @@ def main():
                     no_data=("纳入" not in denied_answer and "越线率" not in denied_answer
                              and "cohort" not in denied_data and "metrics" not in denied_data),
                     key_leak=key in raw.decode("utf-8", "replace"))
+
+                # C3g/C3h FIX5 method consultations: "trajectory" or a video wording must not
+                # be hard-routed to cycling statistics; stay in local evidence (and no cycling).
+                for name, consultation, img in (
+                        ("C3g_track_method_consult",
+                         "骑行轨迹能用来测速吗", images["road_crack"]),
+                        ("C3h_drone_method_consult",
+                         "可以用无人机视频测速度吗", None)):
+                    payload = {"question": consultation, "dataset": "demo", "intent": "auto"}
+                    if img is not None:
+                        payload["image"] = {"media_type": "image/png", "data": img}
+                    st, result, raw = client.request("POST", "/ask", payload)
+                    consult_ev = event(result)
+                    consult_data = consult_ev.get("data") or {}
+                    consult_answer = result.get("answer") or ""
+                    results["cases"][name] = dict(
+                        http=st, question=consultation, routing=result.get("routing"),
+                        intent=result.get("intent"), status=result.get("status"),
+                        plan=result.get("plan"), tool=consult_ev.get("tool"),
+                        local_knowledge_path=(result.get("intent") == "knowledge"
+                                              and result.get("routing") == "rules"
+                                              and result.get("plan") == ["knowledge"]
+                                              and consult_ev.get("tool") == "knowledge"),
+                        evidence_guard=(result.get("status") == "no_evidence"
+                                        and consult_data.get("citations") == []
+                                        and consult_data.get("reason") == "insufficient"),
+                        answer_refusal=("没有足够依据" in consult_answer),
+                        not_cycling=("纳入" not in consult_answer and "越线率" not in consult_answer
+                                     and "cohort" not in consult_data and "records" not in consult_data),
+                        not_observation=(result.get("intent") != "image_observation"
+                                         and "图片观察" not in consult_answer and "上传" not in consult_answer),
+                        image_echoed=(img is not None and img in raw.decode("utf-8", "replace")),
+                        key_leak=key in raw.decode("utf-8", "replace"))
 
                 # C4 image + tools: Qwen4 tool_calls selects distress; local data decides count/id
                 st, result, raw = client.request("POST", "/ask", {

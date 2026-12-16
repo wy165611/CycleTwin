@@ -257,3 +257,45 @@ ct-venv/bin/python agent/a10/qwen4/browser_serve.py \
 # 本地：ssh -N -L 127.0.0.1:8781:127.0.0.1:8781 dsw-a10
 node agent/a10/qwen4/browser_check.mjs <synthetic-image-dir> browser_result_fix4.json
 ```
+
+## CT-Q4-A10-01-FIX5-DSH：统计请求的礼貌句尾（2026-12-16）
+
+仅修 FIX4 方法守卫的句尾误判：对同一句“请根据已授权的骑行视频轨迹统计骑行速度，可以吗？”，旧 `a653b4a` 走 `cycling`（纳入 4 条合成观测），`878f924` 却把句尾礼貌“可以吗”当成“影像有没有测速能力”的询问，误走 `knowledge/no_evidence`。现在只在明确要求基于已有源执行统计／计算时，不让礼貌句尾剥夺原模型、授权数据／工具与权限守卫；询问影像或轨迹是否适合测速仍走本地 evidence。不把所有“轨迹”或“可以”统一送一个路由，不改证据匹配、受控视觉枚举、显式任务、规范正反路由、默认离线或只读工具权限。只用合成数据与既有健康 A10 回环服务做低量只读复测，未重启、切换模型、改 MTP／生产入口／网络／权限。脱敏实测见 [results_fix5.json](results_fix5.json) 与 [browser_result_fix5.json](browser_result_fix5.json)。
+
+### 实现
+
+- `agent/core.py`：`_SPEED_MEDIA` 补入“轨迹”（只用于原窄方法守卫的“能用来／是否适合…”问法）；增加 `_explicit_speed_stats_request(question)` 并在 `speed_method_requested(question)` 开头先排除明确执行统计的请求。后者要求问题中确有测速表达及位于它之前或包含它的“统计／计算／估算／推算／换算／测算／测定／测量／估计”动作，以请求或来源起始词开头（请／麻烦／帮我…、根据／基于／依据／用…），测速表达前不得出现能力／可行性问法（含“能不能／可不可以”等），测速表达后若为“是否／能否／适不适合／是否适合”疑问也排除；句尾“可以吗／好吗／行吗”等执行型礼貌尾不改变请求语义，句首“能不能／可不可以…”仍按方法咨询。真正授权只由原数据集守卫确认，不采信问题自称“已授权”。
+- 回归只新增/扩展所需断言：`agent/tests/test_observation.py` 在窄匹配测试加入精确反例与“骑行轨迹／无人机视频”方法问法，在显式观察测试加入“可以吗”统计句；`agent/tests/test_qwen4.py` 的既有方法守卫循环加入“骑行轨迹能用来测速吗”“可以用无人机视频测速度吗”，并新增 `test_qwen4_polite_speed_stats_request_reaches_data_guard`：同一句在授权演示数据上走 `model/cycling/ok`、纳入 4 人，在 `not-authorized` 上仍 `model/cycling/unavailable`（`select_authorized_dataset`），两次均确认真实模型调用但无数据泄露。
+- `verify_live.py`：C3e/C3f 改用上述精确句子；新增 C3g（“骑行轨迹能用来测速吗” + `road_crack.png`）与 C3h（“可以用无人机视频测速度吗”纯文本），要求 `knowledge/rules/no_evidence`、`tool=knowledge`、零引用拒答、无统计／观察。`browser_check.mjs` 新增 `browser_speed_method_track_local`（带图）与 `browser_speed_method_drone_local`（纯文本），并把 `browser_speed_stats_authorized` 改为精确礼貌统计句。原 C3 纯文本／同图、C3b/C3c/C3d、C9/C10/C11/C12/C13/C13b/C14/C14b/C15、C5、C6/C7、C8 全部保留。
+
+### 实测（真实 A10 Qwen4，仅合成输入）
+
+- 真机只读 `verify_live.py` 退出码 0（既有 PID 131420，`127.0.0.1:8770`，健康 200；GPU 16679/23028 MiB）。C3e 精确句 → `http=200, routing=model, intent=cycling, status=ok, plan=[cycling], tool=cycling, cohort_included=4, answer_has_cohort=true, local_sha=true`，回答为“纳入 4 人。越线可判定 3 人，未知 1 人，越线率 33.33%。请同时查看缺失率及上下界。”；C3f 同一句、`dataset=not-authorized` → `model/cycling/unavailable`，`permission_guard=true, no_data=true`，不采信文本自称“已授权”。C3g（带 `road_crack.png`）与 C3h（纯文本）均为 `knowledge/rules/no_evidence`、`plan=[knowledge], tool=knowledge`、`local_knowledge_path/evidence_guard/answer_refusal/not_cycling/not_observation=true`、零引用；C3g 原图未回显、无密钥泄漏。原 C3 纯文本／同图仍引合成 PDF 第 2 页“连续视频”原文；C3b 前缀同义仍按原匹配器 `no_evidence`；C3c/C3d、C6a/C7a、C9 四图、C13/C13b/C14/C14b/C15、C5 全部 8 项 400、C6/C7 回退、C8 默认离线均通过。
+- 浏览器：本机 Chrome 159.0.8154.60 headless CDP 经临时 localhost 转发访问远程临时合成演示应用（真实 A10，测后关闭），**20 / 20** 通过。新增 `browser_speed_method_track_local`（“骑行轨迹能用来测速吗” + `road_crack.png` → `没有足够依据。`、`计划 文献检索`、无引用／无 `骑行统计`／无纳入／无图片观察）；`browser_speed_method_drone_local`（“可以用无人机视频测速度吗”纯文本 → 同样本地 `no_evidence`）。`browser_speed_stats_authorized` 用精确礼貌统计句 → “纳入 4 人。越线可判定 3 人，未知 1 人，越线率 33.33%。…”；原 `browser_local_normative_path`、`browser_speed_method_with_image_local`（第 2 页原文）、`browser_speed_method_synonym_local`、规范正反、原双图观察、360px 移动视口等 18 项均保留通过。截图人工查看：360×800 的移动视口确实显示“图片观察 · 不是检测或量测”及受控句子，页面无横向溢出。
+- 回归：本地 `pytest -q agent/tests` → **123 passed (4.45s)**；远程 Linux 隔离拷贝 `/mnt/workspace/qwen4-35b-a3b/ct-fix5` → **123 passed (9.85s)**。本地 `pytest -q agent/a10/phase3/test_verify.py` → **20 passed, 20 subtests passed (11.62s)**；远程 **20 passed (11.01s)**。`node --check`、`py_compile`、`git diff --check` 通过。
+
+### 未验证 / 已知边界
+
+- 只针对精确礼貌统计句“请根据已授权的骑行视频轨迹统计骑行速度，可以吗？”及用户点名的“骑行轨迹能用来测速吗”“可以用无人机视频测速度吗”等方法问法做了回归；不是通用礼貌／意图解析。其他改写（例如“可以帮我统计……”把“可以”放在请求开头，或动作词不是“统计／计算／估算…”）仍可能被方法守卫当成咨询或按原模型路由，未穷举；不扩大正则范围。
+- “已授权”仍只是问题文本，仅本地数据集守卫决定权限；无法枚举所有数据集配置或真实数据。仅使用合成 PDF／合成索引／合成骑行观测与四张合成图，不用真实照片、真实授权数据、权重、真实文献或真实测速数据，未衡量性能。
+- 仅复用既有 PID 131420 的 A10 回环服务做低量只读 API 与临时应用浏览器复测；未重启、切换模型、改 MTP／显存／生产入口／网络／权限，未新建实例或安装大件；未重跑吞吐、显存或 32K 上下文基准。
+- 浏览器只在本机 Chrome 1280×900 与 360px 视口经临时 localhost 转发验证，未验证其他浏览器或真实手机；截图不随仓库提交（临时文件在 `ct-work/browser_observation_fix5.png`）。运行 `browser_check.mjs` 时 `IMG_DIR` 需传绝对路径（CDP `setFileInputFiles` 用相对路径时选图不生效；改用绝对路径后 20/20；非产品缺陷）。
+- 原 C3 前缀同义证据误拒、其他既有证据匹配边界均保留未改；Dot/Astra Ultra 尚未做 FIX5 独立验收。
+
+### 复跑命令（FIX5）
+
+```bash
+python -m pytest -q agent/tests              # 123 passed
+python -m pytest -q agent/a10/phase3/test_verify.py  # 20 passed, 20 subtests passed
+
+# A10 只读联测（远程 dsw-a10，密钥进程内读取不打印）
+ct-venv/bin/python agent/a10/qwen4/verify_live.py \
+  --key-file /mnt/workspace/qwen4-35b-a3b/run/api_key \
+  --base-url http://127.0.0.1:8770/v1 --out logs/verify_live_fix5.json
+
+# 浏览器核对：临时合成演示应用 + 本机 Chrome headless（结束后清理）
+ct-venv/bin/python agent/a10/qwen4/browser_serve.py \
+  --key-file /mnt/workspace/qwen4-35b-a3b/run/api_key --port 8781
+# 本地：ssh -N -L 127.0.0.1:8781:127.0.0.1:8781 dsw-a10
+node agent/a10/qwen4/browser_check.mjs <absolute-synthetic-image-dir> browser_result_fix5.json
+```

@@ -261,7 +261,8 @@ def test_qwen4_speed_method_guard_keeps_local_evidence_and_stats_route_model():
         with session(True) as ctx:
             ctx = replace(ctx, router=router)
             for question in ("巡检照片能用于骑行测速吗？", "巡检抽帧能用来测骑行速度吗？",
-                             "测速需要什么视频或证据？"):
+                             "测速需要什么视频或证据？", "骑行轨迹能用来测速吗",
+                             "可以用无人机视频测速度吗"):
                 result = ask(ctx, Turn(question=question, dataset="demo"))
                 assert result["intent"] == "knowledge" and result["routing"] == "rules"
                 assert result["plan"] == ["knowledge"]
@@ -279,6 +280,27 @@ def test_qwen4_speed_method_guard_keeps_local_evidence_and_stats_route_model():
             assert stats["events"][0]["tool"] == "cycling" and "纳入 4 人" in stats["answer"]
             assert len(state["requests"]) == 1
             denied = ask(ctx, Turn(question="请统计这段骑行轨迹的速度", dataset="not-authorized"))
+            assert denied["intent"] == "cycling" and denied["routing"] == "model"
+            assert denied["status"] == "unavailable"
+            assert denied["events"][0]["data"] == {"reason": "select_authorized_dataset"}
+            assert "纳入" not in denied["answer"] and "越线率" not in denied["answer"]
+            assert len(state["requests"]) == 2
+
+
+def test_qwen4_polite_speed_stats_request_reaches_data_guard():
+    state = {"tool": "cycling"}
+    with stub(state) as (_, base):
+        state["base"] = base
+        router = router_for(state)
+        with session(True) as ctx:
+            ctx = replace(ctx, router=router)
+            polite = "请根据已授权的骑行视频轨迹统计骑行速度，可以吗？"
+            allowed = ask(ctx, Turn(question=polite, dataset="demo"))
+            assert allowed["intent"] == "cycling" and allowed["routing"] == "model"
+            assert allowed["plan"] == ["cycling"] and allowed["status"] == "ok"
+            assert allowed["events"][0]["tool"] == "cycling"
+            assert "纳入 4 人" in allowed["answer"]
+            denied = ask(ctx, Turn(question=polite, dataset="not-authorized"))
             assert denied["intent"] == "cycling" and denied["routing"] == "model"
             assert denied["status"] == "unavailable"
             assert denied["events"][0]["data"] == {"reason": "select_authorized_dataset"}

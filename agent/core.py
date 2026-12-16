@@ -50,7 +50,7 @@ _SPEED_MEASURE = (
     r"(?:测速|(?:测|计算|统计|估算|推算|换算)(?:量|定|算|出)?(?:骑行|自行车|车辆)?速度|"
     r"(?:骑行|自行车|车辆)速度(?:测量|测定|检测|估计|计算|统计|估算))"
 )
-_SPEED_MEDIA = r"(?:照片|图片|影像|视频|抽帧|抓拍|截图|画面|镜头|摄像)"
+_SPEED_MEDIA = r"(?:照片|图片|影像|视频|抽帧|抓拍|截图|画面|镜头|摄像|轨迹)"
 _SPEED_MODAL = (
     r"(?:能不能|能否|可不可以|是否可以|是否适合|适不适合|是否可|是否能够|"
     r"能用于|可用于|可以用于|能够用于|适合用于|适合用来|能用来|可以用来|"
@@ -63,6 +63,15 @@ _SPEED_CAPABILITY = re.compile(
 _SPEED_NEEDS = re.compile(
     _SPEED_MEASURE + r".{0,20}(?:需要|需|要求|依据|靠).{0,24}"
     r"(?:视频|照片|图片|影像|抽帧|证据|数据|资料|素材|帧|条件|设备|器材)"
+)
+_SPEED_ACTION = r"(?:统计|计算|估算|推算|换算|测算|测定|测量|估计)"
+_SPEED_REQUEST_START = re.compile(
+    r"^(?:请|麻烦|帮忙|帮我|给我|劳驾|请你|麻烦你|请您|" + _SPEED_ACTION + r")"
+)
+_SPEED_SOURCE_START = re.compile(r"^(?:根据|基于|依据|按照|按|用|利用|对|针对|结合|从)")
+_SPEED_QUESTION = re.compile(
+    r"是否|能否|能不能|可不可以|适不适合|是否适合|可以|适合用来|能用来|可以用来|"
+    r"能用于|可用于|可行|适合|适用"
 )
 OBSERVATION_TEXTURE_TEXT = {
     "均匀平整": "路表纹理均匀平整",
@@ -182,9 +191,23 @@ def standard_requested(question):
     return any(word in remaining for word in STANDARD_TERMS)
 
 
+def _explicit_speed_stats_request(question):
+    """A direct request to compute speed, even with a polite '可以吗' tail."""
+    measure = re.search(_SPEED_MEASURE, question)
+    if measure is None or not re.search(_SPEED_ACTION, question[:measure.end()]):
+        return False
+    if not (_SPEED_REQUEST_START.match(question) or _SPEED_SOURCE_START.match(question)):
+        return False
+    if _SPEED_QUESTION.search(question[:measure.start()]):
+        return False
+    return not re.search(r"是否|能否|适不适合|是否适合", question[measure.end():])
+
+
 def speed_method_requested(question):
     """Local method/evidence questions about using inspection imagery for speed; never stats."""
     text = compact(question)
+    if _explicit_speed_stats_request(text):
+        return False
     if not re.search(_SPEED_MEASURE, text):
         return False
     return bool((re.search(_SPEED_MEDIA, text) and _SPEED_CAPABILITY.search(text))

@@ -27,6 +27,9 @@ SPEED_METHOD_Q = "巡检照片能用于骑行测速吗？"
 SPEED_METHOD_SYN_Q = "巡检抽帧能用来测骑行速度吗？"
 SPEED_METHOD_NEEDS_Q = "测速需要什么视频或证据？"
 SPEED_METHOD_PREFIX_Q = "请检索本地文献：巡检照片能用于骑行测速吗？"
+SPEED_METHOD_TRACK_Q = "骑行轨迹能用来测速吗"
+SPEED_METHOD_DRONE_Q = "可以用无人机视频测速度吗"
+SPEED_STATS_POLITE_Q = "请根据已授权的骑行视频轨迹统计骑行速度，可以吗？"
 
 
 def png_header(width, height, extra=b""):
@@ -307,11 +310,13 @@ def test_positive_norm_request_with_image_stays_local_knowledge():
 
 def test_speed_method_matcher_is_narrow():
     for question in (SPEED_METHOD_Q, SPEED_METHOD_SYN_Q, SPEED_METHOD_NEEDS_Q,
+                     SPEED_METHOD_TRACK_Q, SPEED_METHOD_DRONE_Q,
                      "巡检视频能用于计算骑行速度吗？",
                      "巡检照片是否适合骑行测速？",
                      "巡检抽帧2FPS适合测速吗？"):
         assert speed_method_requested(question)
     for question in (
+        SPEED_STATS_POLITE_Q,
         "请计算这段骑行轨迹的速度", "请统计这段骑行轨迹的速度",
         "请汇总合成骑行样本的越线率", "骑行速度受哪些因素影响？",
         "请用巡检照片测速", "巡检照片测速结果统计", "巡检抽帧的2FPS用途是什么",

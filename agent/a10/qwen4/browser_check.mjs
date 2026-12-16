@@ -203,13 +203,41 @@ check('browser_speed_method_synonym_local', methodSyn.observation === null
   && !methodSyn.text.includes('图片观察')
   && !methodSyn.text.includes('工具请求无效'), methodSyn);
 
-// FIX4: an explicit authorized trajectory statistics request still uses the model/data path.
+// FIX5: a trajectory method consultation with an image must stay local, not hard-route to
+// cycling statistics merely because the word "轨迹" appears.
 await setIntent('auto');
-await setQuestion('请统计这段骑行轨迹的速度');
+await setQuestion('骑行轨迹能用来测速吗');
+await setFiles('road_crack.png');
+const methodTrack = await submitAndWait();
+check('browser_speed_method_track_local', methodTrack.observation === null
+  && methodTrack.lastUser.includes('road_crack.png')
+  && methodTrack.answer.includes('没有足够依据')
+  && methodTrack.text.includes('计划 文献检索')
+  && !methodTrack.text.includes('骑行统计') && !methodTrack.answer.includes('纳入')
+  && methodTrack.blockquotes.length === 0
+  && !methodTrack.text.includes('图片观察')
+  && !methodTrack.text.includes('工具请求无效'), methodTrack);
+
+// FIX5: a drone-video method consultation without an image is also local knowledge, not stats.
+await setIntent('auto');
+await setQuestion('可以用无人机视频测速度吗');
+const methodDrone = await submitAndWait();
+check('browser_speed_method_drone_local', methodDrone.observation === null
+  && methodDrone.answer.includes('没有足够依据')
+  && methodDrone.text.includes('计划 文献检索')
+  && !methodDrone.text.includes('骑行统计') && !methodDrone.answer.includes('纳入')
+  && methodDrone.blockquotes.length === 0
+  && !methodDrone.text.includes('图片观察')
+  && !methodDrone.text.includes('工具请求无效'), methodDrone);
+
+// FIX5: the exact polite-tail statistics request (which broke in 878f924) uses the model/data path.
+await setIntent('auto');
+await setQuestion('请根据已授权的骑行视频轨迹统计骑行速度，可以吗？');
 const speedStats = await submitAndWait();
 check('browser_speed_stats_authorized', speedStats.observation === null
   && speedStats.answer.includes('纳入 4 人')
   && speedStats.answer.includes('越线率')
+  && !speedStats.answer.includes('没有足够依据')
   && !speedStats.text.includes('工具请求无效'), speedStats);
 
 // Blind-test standard text question without image must stay local knowledge, not image observation.
