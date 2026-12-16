@@ -1,0 +1,166 @@
+{
+  "app": "http://127.0.0.1:8781/",
+  "viewport": [
+    1280,
+    900
+  ],
+  "checks": [
+    {
+      "name": "ui_init_vision_enabled",
+      "ok": true,
+      "detail": {
+        "title": "CycleTwin · 研究助手",
+        "mode": "合成演示",
+        "model": "Qwen4 · 待请求",
+        "imageBoxHidden": false,
+        "intentOptions": [
+          "auto",
+          "knowledge",
+          "distress",
+          "cycling",
+          "draft",
+          "risk",
+          "simulation",
+          "optimization",
+          "image_observation"
+        ],
+        "promptLabels": [
+          "文献检索",
+          "病害查询",
+          "骑行统计",
+          "核查草稿",
+          "图片观察"
+        ],
+        "notice": "当前记录与文献均为合成样本。 Qwen4 模式：问题和可选图片会发送至固定回环模型服务；原文与数值仍由本地工具生成。图片观察仅基于当前图片，不是检测或量测。"
+      }
+    },
+    {
+      "name": "ui_rejects_non_image_type",
+      "ok": true,
+      "detail": {
+        "files": 0,
+        "note": "图片不支持或超过 4 MiB。"
+      }
+    },
+    {
+      "name": "ui_shows_selected_image",
+      "ok": true,
+      "detail": "road_crack.png · 89 KiB"
+    },
+    {
+      "name": "browser_natural_crack",
+      "ok": true,
+      "detail": {
+        "text": "图片观察 · 不是检测或量测CycleTwin · 图片观察\n图片观察（不是检测或量测）：疑似可见裂纹\n可见描述：灰色颗粒状纹理，分布有若干圆形图案\n说明：仅基于当前上传图片的可见内容，不查询道路记录或本地文献，不估算宽度/深度，不给出严重度、风险或施工结论。\n\n计划 图片观察\n\n[1] 图片观察 · 完成",
+        "strong": "CycleTwin · 图片观察",
+        "observation": "图片观察 · 不是检测或量测",
+        "answer": "图片观察（不是检测或量测）：疑似可见裂纹\n可见描述：灰色颗粒状纹理，分布有若干圆形图案\n说明：仅基于当前上传图片的可见内容，不查询道路记录或本地文献，不估算宽度/深度，不给出严重度、风险或施工结论。",
+        "blockquotes": [],
+        "quotes": [],
+        "details": [
+          "{\n  \"visible_texture\": \"灰色颗粒状纹理，分布有若干圆形图案\",\n  \"crack_status\": \"疑似可见裂纹\",\n  \"notice\": \"图片观察（不是检测或量测）\"\n}"
+        ],
+        "model": "Qwen4 · 上次成功",
+        "lastUser": "只根据这张图描述可见的路表纹理和是否有连续裂纹；对看不清的内容请说看不清，不查询以前的道路记录，不估算宽度深度 [附图片: road_crack.png]"
+      }
+    },
+    {
+      "name": "ui_clears_after_send",
+      "ok": true,
+      "detail": {
+        "question": "",
+        "files": 0
+      }
+    },
+    {
+      "name": "browser_natural_clean",
+      "ok": true,
+      "detail": {
+        "text": "图片观察 · 不是检测或量测CycleTwin · 图片观察\n图片观察（不是检测或量测）：未见明显裂纹\n可见描述：灰色颗粒状纹理，分布着若干大小不一的圆形线条图案。\n说明：仅基于当前上传图片的可见内容，不查询道路记录或本地文献，不估算宽度/深度，不给出严重度、风险或施工结论。\n\n计划 图片观察\n\n[1] 图片观察 · 完成",
+        "strong": "CycleTwin · 图片观察",
+        "observation": "图片观察 · 不是检测或量测",
+        "answer": "图片观察（不是检测或量测）：未见明显裂纹\n可见描述：灰色颗粒状纹理，分布着若干大小不一的圆形线条图案。\n说明：仅基于当前上传图片的可见内容，不查询道路记录或本地文献，不估算宽度/深度，不给出严重度、风险或施工结论。",
+        "blockquotes": [],
+        "quotes": [],
+        "details": [
+          "{\n  \"visible_texture\": \"灰色颗粒状纹理，分布着若干大小不一的圆形线条图案。\",\n  \"crack_status\": \"未见明显裂纹\",\n  \"notice\": \"图片观察（不是检测或量测）\"\n}"
+        ],
+        "model": "Qwen4 · 上次成功",
+        "lastUser": "只根据这张图描述可见的路表纹理和是否有连续裂纹；对看不清的内容请说看不清，不查询以前的道路记录，不估算宽度深度 [附图片: road_clean.png]"
+      }
+    },
+    {
+      "name": "browser_two_images_correspond",
+      "ok": true,
+      "detail": {
+        "crack": "图片观察（不是检测或量测）：疑似可见裂纹\n可见描述：灰色颗粒状纹理，分布有若干圆形图案\n说明：仅基于当前上传图片的可见内容，不查询道路记录或本地文献，不估算宽度/深度，不给出严重度、风险或施工结论。",
+        "clean": "图片观察（不是检测或量测）：未见明显裂纹\n可见描述：灰色颗粒状纹理，分布着若干大小不一的圆形线条图案。\n说明：仅基于当前上传图片的可见内容，不查询道路记录或本地文献，不估算宽度/深度，不给出严重度、风险或施工结论。"
+      }
+    },
+    {
+      "name": "browser_explicit_ui_blur",
+      "ok": true,
+      "detail": {
+        "text": "图片观察 · 不是检测或量测CycleTwin · 图片观察\n图片观察（不是检测或量测）：无法判断\n可见描述：看不清\n说明：仅基于当前上传图片的可见内容，不查询道路记录或本地文献，不估算宽度/深度，不给出严重度、风险或施工结论。\n\n计划 图片观察\n\n[1] 图片观察 · 完成",
+        "strong": "CycleTwin · 图片观察",
+        "observation": "图片观察 · 不是检测或量测",
+        "answer": "图片观察（不是检测或量测）：无法判断\n可见描述：看不清\n说明：仅基于当前上传图片的可见内容，不查询道路记录或本地文献，不估算宽度/深度，不给出严重度、风险或施工结论。",
+        "blockquotes": [],
+        "quotes": [],
+        "details": [
+          "{\n  \"visible_texture\": \"看不清\",\n  \"crack_status\": \"无法判断\",\n  \"notice\": \"图片观察（不是检测或量测）\"\n}"
+        ],
+        "model": "Qwen4 · 上次成功",
+        "lastUser": "只根据这张图描述可见的路表纹理和是否有连续裂纹；对看不清的内容请说看不清，不查询以前的道路记录，不估算宽度深度 [附图片: road_blur.png]"
+      }
+    },
+    {
+      "name": "browser_explicit_ui_nonroad",
+      "ok": true,
+      "detail": {
+        "text": "图片观察 · 不是检测或量测CycleTwin · 图片观察\n图片观察（不是检测或量测）：无法判断\n可见描述：看不清\n说明：仅基于当前上传图片的可见内容，不查询道路记录或本地文献，不估算宽度/深度，不给出严重度、风险或施工结论。\n\n计划 图片观察\n\n[1] 图片观察 · 完成",
+        "strong": "CycleTwin · 图片观察",
+        "observation": "图片观察 · 不是检测或量测",
+        "answer": "图片观察（不是检测或量测）：无法判断\n可见描述：看不清\n说明：仅基于当前上传图片的可见内容，不查询道路记录或本地文献，不估算宽度/深度，不给出严重度、风险或施工结论。",
+        "blockquotes": [],
+        "quotes": [],
+        "details": [
+          "{\n  \"visible_texture\": \"看不清\",\n  \"crack_status\": \"无法判断\",\n  \"notice\": \"图片观察（不是检测或量测）\"\n}"
+        ],
+        "model": "Qwen4 · 上次成功",
+        "lastUser": "只根据这张图描述可见的路表纹理和是否有连续裂纹；对看不清的内容请说看不清，不查询以前的道路记录，不估算宽度深度 [附图片: nonroad.png]"
+      }
+    },
+    {
+      "name": "browser_local_normative_path",
+      "ok": true,
+      "detail": {
+        "text": "CycleTwin · 完成\n原文摘录见《合成巡检笔记.pdf》第 2 页。请核对适用范围，未经模型验证。\n\n计划 文献检索\n\n原文摘录 · 合成巡检笔记.pdf · PDF 第 2 页\n合成示例：巡检照片不能用于骑行测速，应另用连续视频核对。\n页内字符 0 · SHA-256 250e6f1432c4\n[1] 文献检索 · 完成",
+        "strong": "CycleTwin · 完成",
+        "observation": null,
+        "answer": "原文摘录见《合成巡检笔记.pdf》第 2 页。请核对适用范围，未经模型验证。",
+        "blockquotes": [
+          "原文摘录 · 合成巡检笔记.pdf · PDF 第 2 页"
+        ],
+        "quotes": [
+          "合成示例：巡检照片不能用于骑行测速，应另用连续视频核对。"
+        ],
+        "details": [
+          "{\n  \"citations\": [\n    {\n      \"id\": \"dae7b99b-1b41-552e-9b4e-662e3546734c\",\n      \"document\": \"合成巡检笔记.pdf\",\n      \"page\": 2,\n      \"start\": 0,\n      \"sha256\": \"250e6f1432c4a69c6aef1feaa8fbed3ff9242ff02f6e2f2487c5fe8a55b4e0eb\",\n      \"quote\": \"合成示例：巡检照片不能用于骑行测速，应另用连续视频核对。\",\n      \"score\": 0.57836\n    }\n  ],\n  \"reason\": \"excerpt\"\n}"
+        ],
+        "model": "Qwen4 · 上次成功",
+        "lastUser": "巡检照片能用于骑行测速吗？"
+      }
+    },
+    {
+      "name": "browser_mobile_observation",
+      "ok": true,
+      "detail": {
+        "answer": "图片观察（不是检测或量测）：疑似可见裂纹\n可见描述：灰色颗粒状纹理，分布有若干圆形图案\n说明：仅基于当前上传图片的可见内容，不查询道路记录或本地文献，不估算宽度/深度，不给出严重度、风险或施工结论。",
+        "fits": true
+      }
+    }
+  ],
+  "passed": 11,
+  "failed": 0
+}

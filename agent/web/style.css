@@ -35,6 +35,7 @@ p{margin:5px 0 16px;color:var(--dim)}
 article{margin:14px 0 32px}
 article strong,blockquote b{color:var(--mint)}
 .answer,blockquote{white-space:pre-wrap;margin:10px 0}
+.observation{display:inline-block;margin:0 0 6px;padding:2px 9px;border:1px solid #3d6172;border-radius:999px;color:#9fe8d5;font-size:12px}
 blockquote{border-left:3px solid var(--mint);padding:12px 16px;background:#112630}
 blockquote small{display:block;white-space:normal;color:var(--dim)}
 pre{white-space:pre-wrap;overflow-wrap:anywhere;font:13px/1.6 monospace;padding:12px;background:#07111b}
@@ -43,6 +44,10 @@ article details{border:1px solid var(--line);border-radius:10px;padding:10px 14p
 form{position:sticky;bottom:10px;border:1px solid #3d6172;border-radius:16px;padding:14px;background:#132635;box-shadow:0 9px 32px #06111b88}
 textarea{display:block;width:100%;resize:vertical;min-height:56px;background:none;border:none;outline:none!important}
 .actions{justify-content:space-between;margin-top:8px}
+#imagebox{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-top:8px;color:var(--dim);font-size:12px}
+#imagebox[hidden]{display:none}
+#image{max-width:100%;font:inherit;color:inherit}
+#imagenote{color:#efc37c}
 #send{background:var(--mint);color:#092620;border:0;font-weight:700;padding:9px 24px}
 footer{color:var(--dim);font-size:12px;text-align:center;padding:12px 0 18px}
 @media(max-width:760px){

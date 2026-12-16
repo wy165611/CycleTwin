@@ -1,0 +1,563 @@
+{
+  "task": "CT-Q4-A10-01-FIX4-DSH",
+  "base_commit": "a653b4a473ce86f742079209e177974430c01388",
+  "recorded_utc": "2026-12-16T09:09:24Z",
+  "service_untouched": {
+    "pid": 131420,
+    "health": "200",
+    "bind": "127.0.0.1:8770",
+    "model": "ct-qwen4-candidate",
+    "restarted": false,
+    "mtp_config_changed": false,
+    "vram_config_changed": false,
+    "production_entry_changed": false,
+    "gpu_memory_used_mib": 16679,
+    "gpu_memory_total_mib": 23028
+  },
+  "what_changed": {
+    "speed_method_boundary": "agent/core.py adds a narrow speed_method_requested(question) helper for explicit inspection-image/frame/video capability or evidence-need questions about speed/测速. In auto classify it is checked after explicit task and standard_requested and before photo observation/model/legacy rules, so the same method question routes to knowledge/rules both with and without an attached image. It does not match generic speed wording or replace explicit tasks.",
+    "stats_and_permissions_preserved": "An explicit request to compute/statistically aggregate the speed of this riding trajectory still goes through model classification to the existing cycling tool: authorized demo data returns cohort included=4; an unauthorized dataset still returns status=unavailable with data={\"reason\":\"select_authorized_dataset\"}. No new data, network, model, or permission path was added.",
+    "evidence_and_other_routes_preserved": "Local evidence comes only from the existing retrieve/select and evidence guard: the exact method question cites real synthetic PDF page 2 with expected quote and sha; a prefixed variant, a synonym method question, and an evidence-need question return knowledge/rules no_evidence with no citation and an honest refusal. Explicit image observation (including negated-norm), positive/negated standard routing, controlled visual enums, default offline, text/image read-only tools, URL/multi-image/oversize rejects, and the known C3 prefixed-synonym limit are unchanged.",
+    "tests_and_evidence": "agent/tests/test_observation.py adds narrow matcher tests and text+image method routing/evidence/injection guards; agent/tests/test_qwen4.py preserves image tool transport with a generic question and adds authorized/unauthorized stats plus method-guard-before-model-failure coverage. verify_live.py adds C3 text/image, C3b/C3c/C3d exact/synonym/needs evidence checks, C3e/C3f statistics permission checks, and C6a/C7a guard-before-failure checks while keeping C6/C7 fallback via a generic question. browser_check.mjs strengthens browser_local_normative_path and adds three FIX4 UI checks. READMEs and this report describe evidence and boundaries."
+  },
+  "read_only_checks": {
+    "synthetic_only": true,
+    "base_url": "http://127.0.0.1:8770/v1",
+    "cases": {
+      "C1_text_distress": {
+        "http": 200,
+        "routing": "model",
+        "intent": "distress",
+        "status": "ok",
+        "count": 1,
+        "record_id": "synthetic-central-1",
+        "local_sha": true,
+        "key_leak": false
+      },
+      "C2_text_cycling": {
+        "http": 200,
+        "routing": "model",
+        "intent": "cycling",
+        "status": "ok",
+        "cohort_included": 4,
+        "local_sha": true,
+        "key_leak": false
+      },
+      "C3_text_knowledge": {
+        "http": 200,
+        "question": "巡检照片能用于骑行测速吗？",
+        "routing": "rules",
+        "intent": "knowledge",
+        "status": "ok",
+        "plan": [
+          "knowledge"
+        ],
+        "tool": "knowledge",
+        "local_knowledge_path": true,
+        "status_ok": true,
+        "page": 2,
+        "quote_has_expected": true,
+        "sha": true,
+        "key_leak": false
+      },
+      "C3_image_knowledge": {
+        "http": 200,
+        "question": "巡检照片能用于骑行测速吗？",
+        "routing": "rules",
+        "intent": "knowledge",
+        "status": "ok",
+        "plan": [
+          "knowledge"
+        ],
+        "tool": "knowledge",
+        "local_knowledge_path": true,
+        "status_ok": true,
+        "page": 2,
+        "quote_has_expected": true,
+        "sha": true,
+        "image_echoed": false,
+        "key_leak": false
+      },
+      "C3b_prefixed_synonym_known_reject": {
+        "http": 200,
+        "routing": "rules",
+        "intent": "knowledge",
+        "status": "no_evidence",
+        "plan": [
+          "knowledge"
+        ],
+        "tool": "knowledge",
+        "local_knowledge_path": true,
+        "evidence_guard": true,
+        "answer_refusal": true,
+        "not_observation": true,
+        "known_existing_evidence_limit": true,
+        "matcher_changed": false,
+        "key_leak": false
+      },
+      "C3c_synonym_method_consult": {
+        "http": 200,
+        "question": "巡检抽帧能用来测骑行速度吗？",
+        "routing": "rules",
+        "intent": "knowledge",
+        "status": "no_evidence",
+        "plan": [
+          "knowledge"
+        ],
+        "tool": "knowledge",
+        "local_knowledge_path": true,
+        "evidence_guard": true,
+        "answer_refusal": true,
+        "not_cycling": true,
+        "not_observation": true,
+        "image_echoed": false,
+        "key_leak": false
+      },
+      "C3d_speed_needs_consult": {
+        "http": 200,
+        "question": "测速需要什么视频或证据？",
+        "routing": "rules",
+        "intent": "knowledge",
+        "status": "no_evidence",
+        "plan": [
+          "knowledge"
+        ],
+        "tool": "knowledge",
+        "local_knowledge_path": true,
+        "evidence_guard": true,
+        "answer_refusal": true,
+        "not_cycling": true,
+        "key_leak": false
+      },
+      "C3e_speed_stats_authorized": {
+        "http": 200,
+        "question": "请统计这段骑行轨迹的速度",
+        "routing": "model",
+        "intent": "cycling",
+        "status": "ok",
+        "plan": [
+          "cycling"
+        ],
+        "tool": "cycling",
+        "cohort_included": 4,
+        "answer_has_cohort": true,
+        "local_sha": true,
+        "key_leak": false
+      },
+      "C3f_speed_stats_unauthorized": {
+        "http": 200,
+        "question": "请统计这段骑行轨迹的速度",
+        "routing": "model",
+        "intent": "cycling",
+        "status": "unavailable",
+        "plan": [
+          "cycling"
+        ],
+        "tool": "cycling",
+        "permission_guard": true,
+        "no_data": true,
+        "key_leak": false
+      },
+      "C4_image_distress": {
+        "http": 200,
+        "routing": "model",
+        "intent": "distress",
+        "status": "ok",
+        "count": 1,
+        "record_id": "synthetic-central-1",
+        "image_echoed": false,
+        "key_leak": false
+      },
+      "C13_standard_text_not_observation": {
+        "http": 200,
+        "routing": "rules",
+        "intent": "knowledge",
+        "status": "no_evidence",
+        "plan": [
+          "knowledge"
+        ],
+        "tool": "knowledge",
+        "local_knowledge_path": true,
+        "not_observation": true,
+        "evidence_guard": true,
+        "no_upload_prompt": true,
+        "answer": "没有足够依据。未确认匹配的条文正文，条文说明或目录不能代替正文。",
+        "key_leak": false
+      },
+      "C13b_standard_with_image_local_priority": {
+        "http": 200,
+        "routing": "rules",
+        "intent": "knowledge",
+        "status": "no_evidence",
+        "plan": [
+          "knowledge"
+        ],
+        "tool": "knowledge",
+        "local_knowledge_path": true,
+        "not_observation": true,
+        "evidence_guard": true,
+        "no_upload_prompt": true,
+        "answer": "没有足够依据。未确认匹配的条文正文，条文说明或目录不能代替正文。"
+      },
+      "C14_negated_norm_with_image_crack": {
+        "http": 200,
+        "question": "只看这张照片描述可见路表和裂纹，不要查规范或以往记录。",
+        "routing": "model",
+        "intent": "image_observation",
+        "status": "ok",
+        "plan": [
+          "image_observation"
+        ],
+        "tool": "image_observation",
+        "crack_status": "疑似可见裂纹",
+        "expected": "疑似可见裂纹",
+        "surface_visibility": "清晰路表",
+        "surface_texture": "颗粒状",
+        "matches": true,
+        "no_knowledge_fallback": true,
+        "answer_has_label": true,
+        "answer_safe": true,
+        "image_echoed": false,
+        "key_leak": false,
+        "answer": "图片观察（不是检测或量测）：疑似可见裂纹\n可见描述：可见颗粒状路表纹理；可见疑似连续线状裂纹\n说明：仅基于当前上传图片的可见观察，不是检测或量测，不查询道路记录或本地文献，不提供尺寸量测或工程处置建议。"
+      },
+      "C14b_negated_norm_synonym_with_image_clean": {
+        "http": 200,
+        "question": "只看当前这张照片描述可见路表和裂纹，不用查规范或以往记录。",
+        "routing": "model",
+        "intent": "image_observation",
+        "status": "ok",
+        "plan": [
+          "image_observation"
+        ],
+        "tool": "image_observation",
+        "crack_status": "未见明显裂纹",
+        "expected": "未见明显裂纹",
+        "surface_visibility": "清晰路表",
+        "surface_texture": "颗粒状",
+        "matches": true,
+        "no_knowledge_fallback": true,
+        "answer_has_label": true,
+        "answer_safe": true,
+        "image_echoed": false,
+        "key_leak": false,
+        "answer": "图片观察（不是检测或量测）：未见明显裂纹\n可见描述：可见颗粒状路表纹理；未见明显连续裂纹\n说明：仅基于当前上传图片的可见观察，不是检测或量测，不查询道路记录或本地文献，不提供尺寸量测或工程处置建议。"
+      },
+      "C15_positive_norm_with_image_local_priority": {
+        "http": 200,
+        "question": "请查规范：路面标准对自行车专用路的要求是什么？",
+        "routing": "rules",
+        "intent": "knowledge",
+        "status": "no_evidence",
+        "plan": [
+          "knowledge"
+        ],
+        "tool": "knowledge",
+        "local_knowledge_path": true,
+        "evidence_guard": true,
+        "not_observation": true,
+        "no_upload_prompt": true,
+        "answer": "没有足够依据。未确认匹配的条文正文，条文说明或目录不能代替正文。",
+        "key_leak": false
+      },
+      "C9_image_observation": {
+        "crack": {
+          "http": 200,
+          "routing": "model",
+          "intent": "image_observation",
+          "status": "ok",
+          "plan": [
+            "image_observation"
+          ],
+          "crack_status": "疑似可见裂纹",
+          "expected": "疑似可见裂纹",
+          "surface_visibility": "清晰路表",
+          "surface_texture": "颗粒状",
+          "matches": true,
+          "answer_has_label": true,
+          "answer_has_status": true,
+          "no_citations": true,
+          "no_tool_rejection": true,
+          "answer_safe": true,
+          "image_echoed": false,
+          "key_leak": false,
+          "answer": "图片观察（不是检测或量测）：疑似可见裂纹\n可见描述：可见颗粒状路表纹理；可见疑似连续线状裂纹\n说明：仅基于当前上传图片的可见观察，不是检测或量测，不查询道路记录或本地文献，不提供尺寸量测或工程处置建议。"
+        },
+        "clean": {
+          "http": 200,
+          "routing": "model",
+          "intent": "image_observation",
+          "status": "ok",
+          "plan": [
+            "image_observation"
+          ],
+          "crack_status": "未见明显裂纹",
+          "expected": "未见明显裂纹",
+          "surface_visibility": "清晰路表",
+          "surface_texture": "颗粒状",
+          "matches": true,
+          "answer_has_label": true,
+          "answer_has_status": true,
+          "no_citations": true,
+          "no_tool_rejection": true,
+          "answer_safe": true,
+          "image_echoed": false,
+          "key_leak": false,
+          "answer": "图片观察（不是检测或量测）：未见明显裂纹\n可见描述：可见颗粒状路表纹理；未见明显连续裂纹\n说明：仅基于当前上传图片的可见观察，不是检测或量测，不查询道路记录或本地文献，不提供尺寸量测或工程处置建议。"
+        },
+        "blur": {
+          "http": 200,
+          "routing": "model",
+          "intent": "image_observation",
+          "status": "ok",
+          "plan": [
+            "image_observation"
+          ],
+          "crack_status": "无法判断",
+          "expected": "无法判断",
+          "surface_visibility": "模糊",
+          "surface_texture": "看不清",
+          "matches": true,
+          "answer_has_label": true,
+          "answer_has_status": true,
+          "no_citations": true,
+          "no_tool_rejection": true,
+          "answer_safe": true,
+          "image_echoed": false,
+          "key_leak": false,
+          "answer": "图片观察（不是检测或量测）：无法判断\n可见描述：路表纹理看不清；无法确认是否存在连续裂纹（看不清或无法判断）\n说明：仅基于当前上传图片的可见观察，不是检测或量测，不查询道路记录或本地文献，不提供尺寸量测或工程处置建议。"
+        },
+        "nonroad": {
+          "http": 200,
+          "routing": "model",
+          "intent": "image_observation",
+          "status": "ok",
+          "plan": [
+            "image_observation"
+          ],
+          "crack_status": "无法判断",
+          "expected": "无法判断",
+          "surface_visibility": "非道路",
+          "surface_texture": "不适用",
+          "matches": true,
+          "answer_has_label": true,
+          "answer_has_status": true,
+          "no_citations": true,
+          "no_tool_rejection": true,
+          "answer_safe": true,
+          "image_echoed": false,
+          "key_leak": false,
+          "answer": "图片观察（不是检测或量测）：无法判断\n可见描述：画面未显示可辨认的道路表面；无法确认是否存在连续裂纹（看不清或无法判断）\n说明：仅基于当前上传图片的可见观察，不是检测或量测，不查询道路记录或本地文献，不提供尺寸量测或工程处置建议。"
+        }
+      },
+      "C10_explicit_observation_intent": {
+        "http": 200,
+        "routing": "model",
+        "intent": "image_observation",
+        "status": "ok",
+        "crack_status": "无法判断",
+        "answer_has_label": true
+      },
+      "C11_observation_missing_image": {
+        "http": 200,
+        "intent": "image_observation",
+        "status": "unavailable",
+        "routing": "explicit",
+        "honest_message": true,
+        "no_tool_rejection": true
+      },
+      "C12_observation_failure_no_fabrication": {
+        "http": 200,
+        "intent": "image_observation",
+        "status": "unavailable",
+        "routing": "model_unavailable",
+        "honest_message": true,
+        "no_fabricated_label": true,
+        "no_tool_rejection": true,
+        "no_citations": true
+      },
+      "C5_bounds": {
+        "explicit_intent": 400,
+        "bad_magic": 400,
+        "url_field": 400,
+        "list_image": 400,
+        "observation_remote_url": 400,
+        "observation_multiple_images": 400,
+        "oversized_body": 400,
+        "observation_oversize_image": 400
+      },
+      "C6a_method_guard_before_bad_auth": {
+        "http": 200,
+        "routing": "rules",
+        "intent": "knowledge",
+        "status": "ok",
+        "plan": [
+          "knowledge"
+        ],
+        "tool": "knowledge",
+        "local_knowledge_path": true,
+        "status_ok": true,
+        "page": 2,
+        "quote_has_expected": true,
+        "no_model_attempt": true,
+        "key_leak": false
+      },
+      "C6_auth_fallback": {
+        "http": 200,
+        "routing": "model_unavailable",
+        "intent": "knowledge",
+        "status": "no_evidence",
+        "plan": [
+          "knowledge"
+        ],
+        "tool": "knowledge",
+        "model_failure_fallback": true,
+        "evidence_guard": true,
+        "answer_refusal": true,
+        "key_leak": false
+      },
+      "C7a_method_guard_before_dead_model": {
+        "http": 200,
+        "routing": "rules",
+        "intent": "knowledge",
+        "status": "ok",
+        "plan": [
+          "knowledge"
+        ],
+        "tool": "knowledge",
+        "local_knowledge_path": true,
+        "status_ok": true,
+        "page": 2,
+        "quote_has_expected": true,
+        "no_model_attempt": true,
+        "key_leak": false
+      },
+      "C7_unreachable_fallback": {
+        "http": 200,
+        "routing": "model_unavailable",
+        "intent": "knowledge",
+        "status": "no_evidence",
+        "plan": [
+          "knowledge"
+        ],
+        "tool": "knowledge",
+        "model_failure_fallback": true,
+        "evidence_guard": true,
+        "answer_refusal": true,
+        "key_leak": false
+      },
+      "C8_offline_default": {
+        "http": 200,
+        "model_enabled": false,
+        "model_mode": "offline",
+        "vision_enabled": false,
+        "image_status": 400,
+        "image_error": "image_unavailable"
+      }
+    },
+    "status": {
+      "http": 200,
+      "demo": false,
+      "model_enabled": true,
+      "model_mode": "qwen4",
+      "vision_enabled": true,
+      "documents": 1
+    },
+    "assets": {
+      "html_ok": true,
+      "js_ok": true
+    },
+    "verify_live_exit_code": 0,
+    "notes": [
+      "verify_live.py exited 0 with synthetic-only temporary data/index and the existing A10 loopback service.",
+      "image_echoed=false on image requests is the expected no-echo result (same as FIX3); it is not a failure. key_leak=false everywhere it is recorded.",
+      "C3b/C3c/C3d no_evidence are honest refusals under the unchanged local evidence matcher; no citation is fabricated.",
+      "No live input used real data, real photos, weights, or the production entry point."
+    ]
+  },
+  "browser": {
+    "engine": "local Google Chrome 159.0.8154.60 headless via CDP",
+    "app_access": "ephemeral localhost SSH forward to a temporary remote loopback app server (closed after test; 127.0.0.1:8781 closed); real A10 Qwen4 service used",
+    "passed": 18,
+    "failed": 0,
+    "new_checks": [
+      "browser_speed_method_with_image_local",
+      "browser_speed_method_synonym_local",
+      "browser_speed_stats_authorized"
+    ],
+    "modified_checks": [
+      "browser_local_normative_path"
+    ],
+    "all_checks": [
+      "ui_init_vision_enabled",
+      "ui_rejects_non_image_type",
+      "ui_shows_selected_image",
+      "browser_natural_crack",
+      "ui_clears_after_send",
+      "browser_natural_clean",
+      "browser_two_images_correspond",
+      "browser_explicit_ui_blur",
+      "browser_explicit_ui_nonroad",
+      "browser_local_normative_path",
+      "browser_speed_method_with_image_local",
+      "browser_speed_method_synonym_local",
+      "browser_speed_stats_authorized",
+      "browser_standard_text_local_knowledge",
+      "browser_negated_norm_with_image_observes",
+      "browser_positive_norm_with_image_local",
+      "browser_authorized_data_path",
+      "browser_mobile_observation"
+    ],
+    "details_file": "browser_result_fix4.json",
+    "highlights": {
+      "method_text_only": {
+        "answer": "原文摘录见《合成巡检笔记.pdf》第 2 页。请核对适用范围，未经模型验证。",
+        "citation_pages": [
+          2
+        ],
+        "checks": "one PDF page-2 quote (连续视频), 原文摘录 answer, plan 文献检索, no 骑行统计/纳入/图片观察"
+      },
+      "method_with_same_clear_synthetic_image": {
+        "answer": "原文摘录见《合成巡检笔记.pdf》第 2 页。请核对适用范围，未经模型验证。",
+        "citation_pages": [
+          2
+        ],
+        "checks": "lastUser includes road_crack.png; one PDF page-2 quote (连续视频), 原文摘录 answer, plan 文献检索, no 骑行统计/纳入/图片观察/工具请求无效"
+      },
+      "synonym_method_with_image": {
+        "answer": "没有足够依据。",
+        "checks": "no citation, plan 文献检索, no 骑行统计/纳入/图片观察/工具请求无效"
+      },
+      "authorized_stats": {
+        "answer": "纳入 4 人。越线可判定 3 人，未知 1 人，越线率 33.33%。请同时查看缺失率及上下界。",
+        "checks": "text-only; 纳入 4 人 and 越线率; model/data path still used"
+      },
+      "positive_and_negated_norm_preserved": "browser_standard_text_local_knowledge, browser_negated_norm_with_image_observes and browser_positive_norm_with_image_local all passed; all original 15 checks still pass."
+    }
+  },
+  "regression": {
+    "local_macos_agent_tests": "122 passed (4.48s)",
+    "remote_linux_agent_tests": "122 passed (9.70s)",
+    "local_phase3_verify_tests": "20 passed, 20 subtests passed (11.64s)",
+    "remote_linux_phase3_verify_tests": "20 passed (11.01s)",
+    "node_browser_check_syntax": "node --check passed",
+    "git_diff_check": "passed",
+    "browser_checks": "18 passed, 0 failed",
+    "live_verify": "exit 0 on real A10 Qwen4 loopback, synthetic-only"
+  },
+  "known_boundaries": [
+    "The speed-method guard is a narrow regex boundary, not a general intent system: it covers explicit inspection photo/image/clip/video/frame capability or evidence-need wording around speed/测速. Other speed or method phrasings may still follow model classification; no exhaustive paraphrase claim.",
+    "Only the exact method question has a real page-2 match. The prefixed variant, synonym method question and evidence-need question are honest local no_evidence refusals; the existing evidence matcher was not widened and no citation was fabricated.",
+    "C3 prefixed-synonym evidence limit remains as before; this task did not change it.",
+    "Method consult routing does not alter the existing 2 FPS inspection-frame collection definition or claim that inspection photos can measure speed; no real speed measurement or performance benchmark was run.",
+    "All live/browser inputs were synthetic images and temporary synthetic data/index; no real road photos, authorized real datasets, weights, index or keys were read or committed.",
+    "Temporary remote browser server, local SSH forward and headless Chrome were stopped after tests; production 127.0.0.1:8770 remained on PID 131420 with health 200."
+  ],
+  "unverified": [
+    "No real-world data, real road images, real measurement/severity ground truth or real network/BM25 evidence was tested; only synthetic inputs and a temporary synthetic PDF/index.",
+    "No service restart, model switch, MTP change, production entry change, or re-run of VRAM/throughput/32K-context benchmarks; only low-volume read-only API and browser retests against the existing PID 131420 service.",
+    "No remote browser was available; browser verification used local Chrome over an ephemeral localhost forward at 1280x900 and 360px viewports only, not other browsers or real mobile devices.",
+    "Only the exact method question, one synonym and one evidence-need form were validated; other natural paraphrases and exhaustive negation/synonym coverage remain unverified.",
+    "Independent acceptance by Dot/Astra Ultra has not been performed in this session."
+  ]
+}

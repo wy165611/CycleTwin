@@ -5,6 +5,7 @@ import json
 from itertools import chain
 import os
 from pathlib import Path
+import re
 import stat
 from typing import Annotated, Literal
 
@@ -12,25 +13,86 @@ from pydantic import BaseModel, ConfigDict, Field, TypeAdapter
 
 import pilot_stats
 import sections
-from .model import INTENTS, Intent, Router, RejectedCall
+from .model import (INTENTS, Intent, Qwen4Router, Router, RejectedCall,
+                    UnreliableObservation, OBSERVATION_LABELS, OBSERVATION_TEXTURE,
+                    OBSERVATION_VISIBILITY)
 from .rag import Library
 from .evidence import ASKED, compact, select
+from .vision import ImageInput
 
 Dataset = Annotated[str, Field(pattern=r"^[A-Za-z0-9][A-Za-z0-9_-]{0,47}$")]
 DATASET = TypeAdapter(Dataset)
 MAX_STEPS = 4
+OBSERVE_REQUEST = re.compile(
+    r"(?:只|仅)(?:根据|看|依据|基于|观察).{0,12}(?:图|图片|照片|画面)"
+    r"|(?:当前|上传|所传|这张|图中|画面中).{0,8}(?:图|图片|照片|画面).{0,12}(?:描述|观察|可见|纹理|裂纹)"
+    r"|(?:描述|观察).{0,8}(?:可见|图中|画面|这张|当前|上传).{0,12}(?:路表|路面|纹理|裂纹)"
+    r"|图片观察"
+    r"|不查询以前(?:的)?道路记录"
+    r"|对看不清的内容请说看不清"
+)
+STANDARD_TERMS = ("条文", "规范", "标准")
+_STANDARD = r"(?:条文|规范|标准)"
+_STANDARD_GROUP = (_STANDARD + r"(?:\s*(?:或者|或|以及|还有|和|及|与|、|/)\s*" +
+                   _STANDARD + r")*")
+_NEGATION = (r"(?:(?<!要)不要|不用|不必|不需要|不须|无需|不准|不许|禁止|"
+             r"(?<![特分差告级类性识区])别|勿|不)")
+_LOOKUP = r"(?:查询|检索|查阅|参考|依据|查|看|用|调用|找|翻|读|问)"
+_NEGATED_STANDARD = re.compile(
+    _NEGATION + r"\s*(?:再|去|任何|相关|这些|那些|所有)*\s*" + _LOOKUP + r"?\s*"
+    r"(?:任何|相关|这些|那些|所有)*\s*" + _STANDARD_GROUP
+)
+_STANDARD_NEGATED_AFTER = re.compile(
+    _STANDARD_GROUP + r"\s*(?:也|都|就|全|直接)?\s*" + _NEGATION +
+    r"\s*(?:再|去)?\s*" + _LOOKUP
+)
+_SPEED_MEASURE = (
+    r"(?:测速|(?:测|计算|统计|估算|推算|换算)(?:量|定|算|出)?(?:骑行|自行车|车辆)?速度|"
+    r"(?:骑行|自行车|车辆)速度(?:测量|测定|检测|估计|计算|统计|估算))"
+)
+_SPEED_MEDIA = r"(?:照片|图片|影像|视频|抽帧|抓拍|截图|画面|镜头|摄像|轨迹)"
+_SPEED_MODAL = (
+    r"(?:能不能|能否|可不可以|是否可以|是否适合|适不适合|是否可|是否能够|"
+    r"能用于|可用于|可以用于|能够用于|适合用于|适合用来|能用来|可以用来|"
+    r"适用于|能够|可以|能|可|适合|适用|可行)"
+)
+_SPEED_CAPABILITY = re.compile(
+    _SPEED_MODAL + r".{0,14}" + _SPEED_MEASURE + r"|" +
+    _SPEED_MEASURE + r".{0,14}" + _SPEED_MODAL
+)
+_SPEED_NEEDS = re.compile(
+    _SPEED_MEASURE + r".{0,20}(?:需要|需|要求|依据|靠).{0,24}"
+    r"(?:视频|照片|图片|影像|抽帧|证据|数据|资料|素材|帧|条件|设备|器材)"
+)
+_SPEED_ACTION = r"(?:统计|计算|估算|推算|换算|测算|测定|测量|估计)"
+_SPEED_REQUEST_START = re.compile(
+    r"^(?:请|麻烦|帮忙|帮我|给我|劳驾|请你|麻烦你|请您|" + _SPEED_ACTION + r")"
+)
+_SPEED_SOURCE_START = re.compile(r"^(?:根据|基于|依据|按照|按|用|利用|对|针对|结合|从)")
+_SPEED_QUESTION = re.compile(
+    r"是否|能否|能不能|可不可以|适不适合|是否适合|可以|适合用来|能用来|可以用来|"
+    r"能用于|可用于|可行|适合|适用"
+)
+OBSERVATION_TEXTURE_TEXT = {
+    "均匀平整": "路表纹理均匀平整",
+    "颗粒状": "可见颗粒状路表纹理",
+    "斑驳粗糙": "路表纹理斑驳粗糙",
+    "看不清": "路表纹理看不清",
+    "不适用": "画面未显示可辨认的道路表面",
+}
 
 
 class Previous(BaseModel):
     model_config = ConfigDict(extra="forbid", strict=True, str_strip_whitespace=True)
     question: str = Field(min_length=1, max_length=500)
     dataset: Dataset | None = None
-    intent: Intent
+    intent: Intent | Literal["image_observation"]
 
 
 class Turn(Previous):
     previous: Previous | None = None
-    intent: Intent | Literal["auto"] = "auto"
+    intent: Intent | Literal["auto", "image_observation"] = "auto"
+    image: ImageInput | None = None
 
 
 class Parameters(BaseModel):
@@ -116,14 +178,99 @@ TOOLS = {"knowledge": retrieve, "distress": distress, "cycling": cycling,
          "risk": reserved, "simulation": reserved, "optimization": reserved}
 
 
+def observation_requested(question):
+    return bool(OBSERVE_REQUEST.search(question))
+
+
+def standard_requested(question):
+    """Keep real clause/style requests local without treating an excluded norm word as one."""
+    if ASKED.search(compact(question)):
+        return True
+    remaining = _NEGATED_STANDARD.sub("", question)
+    remaining = _STANDARD_NEGATED_AFTER.sub("", remaining)
+    return any(word in remaining for word in STANDARD_TERMS)
+
+
+def _explicit_speed_stats_request(question):
+    """A direct request to compute speed, even with a polite '可以吗' tail."""
+    measure = re.search(_SPEED_MEASURE, question)
+    if measure is None or not re.search(_SPEED_ACTION, question[:measure.end()]):
+        return False
+    if not (_SPEED_REQUEST_START.match(question) or _SPEED_SOURCE_START.match(question)):
+        return False
+    if _SPEED_QUESTION.search(question[:measure.start()]):
+        return False
+    return not re.search(r"是否|能否|适不适合|是否适合", question[measure.end():])
+
+
+def speed_method_requested(question):
+    """Local method/evidence questions about using inspection imagery for speed; never stats."""
+    text = compact(question)
+    if _explicit_speed_stats_request(text):
+        return False
+    if not re.search(_SPEED_MEASURE, text):
+        return False
+    return bool((re.search(_SPEED_MEDIA, text) and _SPEED_CAPABILITY.search(text))
+                or _SPEED_NEEDS.search(text))
+
+
+def reliable_observation(data):
+    if not isinstance(data, dict) or set(data) != {
+            "surface_visibility", "surface_texture", "continuous_crack"}:
+        return False
+    return (data["surface_visibility"] in OBSERVATION_VISIBILITY
+            and data["surface_texture"] in OBSERVATION_TEXTURE
+            and data["continuous_crack"] in OBSERVATION_LABELS)
+
+
+def observe_image(ctx, turn):
+    if not isinstance(ctx.router, Qwen4Router):
+        return Result(status="unavailable", data={"reason": "observation_disabled"})
+    if turn.image is None:
+        return Result(status="unavailable", data={"reason": "image_missing"})
+    try:
+        observation = ctx.router.observe(turn.question, turn.image.uri())
+    except UnreliableObservation:
+        return Result(status="unavailable", data={"reason": "observation_unreliable"})
+    except Exception:
+        return Result(status="unavailable", data={"reason": "observation_unavailable"})
+    if not reliable_observation(observation):
+        return Result(status="unavailable", data={"reason": "observation_unreliable"})
+    visibility = observation["surface_visibility"]
+    texture = observation["surface_texture"]
+    crack = observation["continuous_crack"]
+    if visibility == "非道路":
+        texture, crack = "不适用", "无法判断"
+    elif visibility in ("模糊", "无法辨认"):
+        texture, crack = "看不清", "无法判断"
+    elif visibility == "清晰路表" and texture == "不适用":
+        return Result(status="unavailable", data={"reason": "observation_unreliable"})
+    return Result(status="ok", data={
+        "surface_visibility": visibility,
+        "surface_texture": texture,
+        "crack_status": crack,
+        "notice": "图片观察（不是检测或量测）",
+    })
+
+
 def classify(ctx, turn):
+    if turn.intent == "image_observation":
+        return "image_observation", "explicit"
     if turn.intent != "auto":
         return turn.intent, "explicit"
-    if ASKED.search(compact(turn.question)) or any(w in turn.question for w in ("条文", "规范", "标准")):
+    if standard_requested(turn.question):
         return "knowledge", "rules"
+    if speed_method_requested(turn.question):
+        return "knowledge", "rules"
+    if turn.image is not None and observation_requested(turn.question):
+        return "image_observation", "model" if isinstance(ctx.router, Qwen4Router) else "rules"
     if ctx.router:
         try:
-            return INTENTS.validate_python(ctx.router.classify(turn.question)), "model"
+            if turn.image is not None:
+                selected = ctx.router.classify(turn.question, turn.image.uri())
+            else:
+                selected = ctx.router.classify(turn.question)
+            return INTENTS.validate_python(selected), "model"
         except RejectedCall:
             raise
         except Exception:
@@ -141,6 +288,29 @@ def classify(ctx, turn):
 
 
 def summarize(name, result):
+    if name == "image_observation":
+        if result.status == "ok":
+            data = result.data
+            status = data["crack_status"]
+            if status == "疑似可见裂纹":
+                detail = OBSERVATION_TEXTURE_TEXT[data["surface_texture"]] + "；可见疑似连续线状裂纹"
+            elif status == "未见明显裂纹":
+                detail = OBSERVATION_TEXTURE_TEXT[data["surface_texture"]] + "；未见明显连续裂纹"
+            else:
+                detail = OBSERVATION_TEXTURE_TEXT[data["surface_texture"]] + \
+                    "；无法确认是否存在连续裂纹（看不清或无法判断）"
+            return (
+                f"图片观察（不是检测或量测）：{status}\n"
+                f"可见描述：{detail}\n"
+                "说明：仅基于当前上传图片的可见观察，不是检测或量测，不查询道路记录或本地文献，"
+                "不提供尺寸量测或工程处置建议。"
+            )
+        return {
+            "image_missing": "图片观察需要先上传一张当前图片；模型未收到图片，未生成观察结果。",
+            "observation_disabled": "当前未启用 Qwen4 图片观察模式，未生成观察结果。",
+            "observation_unavailable": "图片观察服务不可用或超时，未生成观察结果；不会用道路记录或本地文献代替图片观察。",
+            "observation_unreliable": "模型返回的图片观察结果不可靠，未生成观察结果。",
+        }.get(result.data.get("reason"), "图片观察未能完成，未生成观察结果。")
     if name == "knowledge" and result.status == "no_evidence":
         message = "没有足够依据。"
         if result.data["reason"] in ("body_required", "commentary"):
@@ -182,7 +352,7 @@ def draft(steps):
 
 def ask(ctx: Context, turn: Turn):
     prior = turn.previous
-    if (turn.intent == "auto" and turn.question in ("再查一次", "重复上次")
+    if (turn.intent == "auto" and turn.image is None and turn.question in ("再查一次", "重复上次")
             and prior and prior.dataset == turn.dataset):
         intent, routing = prior.intent, "context"
         turn = turn.model_copy(update={"question": prior.question})
@@ -198,7 +368,9 @@ def ask(ctx: Context, turn: Turn):
     steps = {}
     for key in plan:
         try:
-            if key == "draft":
+            if key == "image_observation":
+                result = observe_image(ctx, turn)
+            elif key == "draft":
                 result = draft(steps)
             elif key in ("distress", "cycling") and turn.dataset not in ctx.allowed:
                 result = Result(status="unavailable", data={"reason": "select_authorized_dataset"})
@@ -209,6 +381,16 @@ def ask(ctx: Context, turn: Turn):
         except Exception:
             result = Result(status="error")
         steps[key] = result
+    if intent == "image_observation":
+        observation = steps["image_observation"]
+        if observation.status == "ok":
+            routing = "model"
+        elif observation.data.get("reason") == "image_missing":
+            routing = "explicit" if turn.intent == "image_observation" else "rules"
+        elif isinstance(ctx.router, Qwen4Router):
+            routing = "model_unavailable"
+        else:
+            routing = "explicit" if turn.intent == "image_observation" else "rules"
     events = [dict(tool=k, **v.model_dump(mode="json")) for k, v in steps.items()]
     return dict(intent=intent, routing=routing, plan=plan, events=events,
                 answer=summarize(intent, steps[intent]), status=steps[intent].status)
