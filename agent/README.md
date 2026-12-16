@@ -63,6 +63,7 @@ sh agent/run.sh
 - 道路文件遵循 [断面输入示例](../examples/central.json)，用 sections.Request 校验。统计文件遵循 [合成 JSONL 示例](../examples/pilot-synthetic.jsonl)。人工记录需单独配置 CT_PARAMS，JSON 对象包含 offset_m（米）、slowdown、crossing_rate、missing_warn（三项均用比例）。仅合成输入可省略参数采用原模块演示值。
 - 默认使用无模型词项向量。若已有可信 BGE-M3 本地 SentenceTransformer 导出（含 modules.json），可在隔离环境安装 CPU 版 PyTorch 和 sentence-transformers 并设置 CT_BGE_DIR。导入与查询必须使用相同配置。离线加载、禁远程代码、只用 CPU，不自动下载权重。真实权重与可选依赖组合待验证。
 - 默认 CT_ENABLE_MODEL=0。仅在获准发送问题时设为 1，服务端配置 CT_BASE_URL（含 /v1，HTTPS 或本机 HTTP）、CT_MODEL、CT_TIMEOUT（秒，至多 120）及环境密钥 CT_API_KEY；URL 与超时在启动时校验，非法配置拒绝启动。自动模式会向 /chat/completions 发送本轮问题（最多 240 字符）和意图枚举（max_tokens 24、temperature 0），不附加文献、历史或工具数据；不发送 tools/tool_choice，不宣称原生工具调用。真模型路径显式发送 chat_template_kwargs.enable_thinking=false 关闭思考。手选任务跳过模型。模型只返回意图枚举文本，连接失败、超时、非枚举或空文本均回退为本地规则（model_unavailable 后走文献检索）；证据与工具策略仍由本地确定性代码决定，无证据时固定返回“没有足够依据”，不由模型编造答案。密钥不发给页面。不要在问题中粘贴私件。
+- 显式 Qwen4 多模态路由（`CT_ENABLE_MODEL=1` 且 `CT_MODEL_MODE=qwen4`，默认仍为 `intent` 且离线不变）：`CT_BASE_URL` 必须为固定回环 `http://127.0.0.1:PORT/v1`（部署示例 `http://127.0.0.1:8770/v1`、模型标签 `ct-qwen4-candidate`）。自动模式向模型发送当前问题与可选单张图片，并要求真实 `tool_calls` 从已注册只读任务中选择一个、参数为空对象；模型不能提供原文、页码、数值或数据集，仍由本地 `agent/core.py` 执行只读工具与 RAG/统计。网页仅在服务报告 `vision_enabled=true` 时显示图片选择器，限制单张 PNG/JPEG/WebP、≤4 MiB、最长边≤2048 px；后端复核魔数、类型、大小与尺寸，拒绝 URL 字段且不抓取任意 URL；图片不落盘不回显。服务超时/连接失败/401 等回退本地规则（`model_unavailable`），非法工具提案拒绝且不执行。显式选定任务时跳过模型（不接受图片）。
 
 ### 批量导入与失败处理
 

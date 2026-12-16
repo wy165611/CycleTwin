@@ -15,6 +15,13 @@ export CT_ENABLE_MODEL=0
 export CT_BASE_URL=""
 export CT_MODEL=""
 export CT_TIMEOUT=30
+# Explicit Qwen4 multimodal tool-calling route (opt-in, not default):
+#   CT_ENABLE_MODEL=1
+#   CT_MODEL_MODE=qwen4          # default is intent (legacy text-only classification)
+#   CT_BASE_URL=http://127.0.0.1:8770/v1
+#   CT_MODEL=ct-qwen4-candidate
+# Qwen4 mode requires a fixed loopback http://127.0.0.1:PORT/v1 URL and accepts
+# at most one PNG/JPEG/WebP image (<=4 MiB, max side 2048) per auto-mode request.
 # Never write the API key into this file. Export CT_API_KEY from a restricted
 # (0600) file read inside the server process, or from a secret manager, only
 # when CT_ENABLE_MODEL=1. The key is never sent to the page or written to logs.

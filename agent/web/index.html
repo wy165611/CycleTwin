@@ -27,6 +27,7 @@
 <div id="thread" aria-live="polite"></div>
 <form id="composer">
 <textarea id="question" aria-label="提问" placeholder="输入问题，或点选上方任务…" maxlength="500" rows="2" required></textarea>
+<div id="imagebox" hidden><label for="image">附图（单张 PNG / JPEG / WebP，≤4 MiB，最长边≤2048 px）</label><input type="file" id="image" accept="image/png,image/jpeg,image/webp"><small id="imagenote"></small></div>
 <div class="actions"><select id="intent" aria-label="任务类型"></select><button type="button" id="cancel" hidden>取消</button><button id="send" disabled>发送 ↑</button></div>
 </form>
 <footer>按 Enter 发送，Shift + Enter 换行 · 请勿输入个人信息</footer>

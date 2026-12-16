@@ -15,10 +15,13 @@ from reportlab.pdfgen.canvas import Canvas
 
 from . import rag
 from .core import Context, DATASET, Parameters, Turn, ask
-from .model import Compatible, MockRouter
+from .model import Compatible, MockRouter, Qwen4Router
+from .vision import MAX_IMAGE_B64
 from sections import unique_keys
 
 WEB = Path(__file__).parent / "web"
+ASK_MAX_BYTES = 8192
+IMAGE_ASK_MAX_BYTES = MAX_IMAGE_B64 + 16384
 ASSETS = {"/": ("index.html", "text/html"), "/app.js": ("app.js", "text/javascript"),
           "/style.css": ("style.css", "text/css")}
 
@@ -54,10 +57,22 @@ def session(is_demo, mock_port=None, mock_timeout=2.0):
             allowed = tuple(DATASET.validate_python(s) for s in os.getenv("CT_DATASETS", "").split(",") if s)
             params = Parameters.model_validate_json(os.environ["CT_PARAMS"]) if os.getenv("CT_PARAMS") else None
             router = None
+            mode = os.getenv("CT_MODEL_MODE", "intent")
+            if mode not in ("intent", "qwen4"):
+                raise ValueError("invalid model mode")
             if os.getenv("CT_ENABLE_MODEL") == "1":
-                router = Compatible(base_url=os.environ["CT_BASE_URL"], model=os.environ["CT_MODEL"],
-                                    api_key=os.environ["CT_API_KEY"], timeout=os.getenv("CT_TIMEOUT", "15"),
-                                    disable_thinking=True)
+                base_url = os.environ["CT_BASE_URL"]
+                model = os.environ["CT_MODEL"]
+                timeout = os.getenv("CT_TIMEOUT", "15")
+                api_key = os.environ["CT_API_KEY"]
+                if mode == "qwen4":
+                    router = Qwen4Router(base_url=base_url, model=model,
+                                         api_key=api_key, timeout=timeout,
+                                         disable_thinking=True)
+                else:
+                    router = Compatible(base_url=base_url, model=model,
+                                        api_key=api_key, timeout=timeout,
+                                        disable_thinking=True)
                 if not router.api_key.get_secret_value():
                     raise ValueError("empty key")
             root = Path(os.environ["CT_DATA_ROOT"]) if allowed else Path(tmp)
@@ -106,8 +121,13 @@ def make_server(ctx, port, is_demo):
                 return self.send_body(200, (WEB / file).read_bytes(), mime)
             if self.path == "/status":
                 docs = ctx.library.docs.values()
+                vision = isinstance(ctx.router, Qwen4Router)
+                mode = ("qwen4" if vision else "mock" if isinstance(ctx.router, MockRouter)
+                        else "intent" if ctx.router else "offline")
                 return self.send_body(200, dict(demo=is_demo, datasets=ctx.allowed,
-                    mock=isinstance(ctx.router, MockRouter), model_enabled=bool(ctx.router), documents=sum(d["chunks"] > 0 for d in docs),
+                    mock=isinstance(ctx.router, MockRouter), model_enabled=bool(ctx.router),
+                    model_mode=mode, vision_enabled=vision,
+                    documents=sum(d["chunks"] > 0 for d in docs),
                     blank_pages=sum(len(d["no_text_pages"]) for d in docs),
                     encoder="BGE-M3" if isinstance(ctx.library.encoder, rag.BGE) else "离线词项"))
             self.send_body(404, {"error": "not_found"})
@@ -118,12 +138,18 @@ def make_server(ctx, port, is_demo):
                 return self.send_body(403, {"error": "origin_or_type"})
             if self.path != "/ask":
                 return self.send_body(404, {"error": "not_found"})
+            vision = isinstance(ctx.router, Qwen4Router)
             try:
                 size = int(self.headers.get("Content-Length", "0"))
-                if not 0 < size <= 8192:
+                if not 0 < size <= (IMAGE_ASK_MAX_BYTES if vision else ASK_MAX_BYTES):
                     raise ValueError
                 request = json.loads(self.rfile.read(size), object_pairs_hook=unique_keys)
                 turn = Turn.model_validate(request)
+                if turn.image is not None:
+                    if not vision:
+                        return self.send_body(400, {"error": "image_unavailable"})
+                    if turn.intent != "auto":
+                        return self.send_body(400, {"error": "image_requires_auto"})
             except (ValueError, RecursionError):
                 return self.send_body(400, {"error": "invalid_turn"})
             try:

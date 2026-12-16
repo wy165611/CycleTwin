@@ -15,6 +15,7 @@ import sections
 from .model import INTENTS, Intent, Router, RejectedCall
 from .rag import Library
 from .evidence import ASKED, compact, select
+from .vision import ImageInput
 
 Dataset = Annotated[str, Field(pattern=r"^[A-Za-z0-9][A-Za-z0-9_-]{0,47}$")]
 DATASET = TypeAdapter(Dataset)
@@ -31,6 +32,7 @@ class Previous(BaseModel):
 class Turn(Previous):
     previous: Previous | None = None
     intent: Intent | Literal["auto"] = "auto"
+    image: ImageInput | None = None
 
 
 class Parameters(BaseModel):
@@ -123,7 +125,11 @@ def classify(ctx, turn):
         return "knowledge", "rules"
     if ctx.router:
         try:
-            return INTENTS.validate_python(ctx.router.classify(turn.question)), "model"
+            if turn.image is not None:
+                selected = ctx.router.classify(turn.question, turn.image.uri())
+            else:
+                selected = ctx.router.classify(turn.question)
+            return INTENTS.validate_python(selected), "model"
         except RejectedCall:
             raise
         except Exception:
@@ -182,7 +188,7 @@ def draft(steps):
 
 def ask(ctx: Context, turn: Turn):
     prior = turn.previous
-    if (turn.intent == "auto" and turn.question in ("再查一次", "重复上次")
+    if (turn.intent == "auto" and turn.image is None and turn.question in ("再查一次", "重复上次")
             and prior and prior.dataset == turn.dataset):
         intent, routing = prior.intent, "context"
         turn = turn.model_copy(update={"question": prior.question})

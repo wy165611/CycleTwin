@@ -1,5 +1,8 @@
 let previous = null;
 let mock = false;
+let vision = false;
+const IMAGE_TYPES = ['image/png', 'image/jpeg', 'image/webp'];
+const IMAGE_MAX_BYTES = 4 * 1024 * 1024;
 const $ = id => document.getElementById(id);
 const labels = {auto:'自动识别', knowledge:'文献检索', distress:'病害查询', cycling:'骑行统计',
   draft:'核查草稿', risk:'风险评估', simulation:'数字孪生仿真', optimization:'养护优化'};
@@ -38,14 +41,16 @@ async function init() {
     $('docs').textContent = data.documents + ' 份';
     $('encoder').textContent = data.encoder;
     mock = data.mock;
-    $('model').textContent = mock ? '模拟 · 待请求' : data.model_enabled ? '已配置 · 待请求' : '本地规则';
+    vision = Boolean(data.vision_enabled);
+    $('imagebox').hidden = !vision;
+    $('model').textContent = mock ? '模拟 · 待请求' : vision ? 'Qwen4 · 待请求' : data.model_enabled ? '已配置 · 待请求' : '本地规则';
     for (const id of data.datasets) add($('dataset'), 'option', id).value = id;
     if (data.demo) $('dataset').value = 'demo';
     const notices = [];
     if (data.demo) notices.push('当前记录与文献均为合成样本。');
     if (!data.documents) notices.push('尚无可检索 PDF，请先在本机建索引。');
     if (data.blank_pages) notices.push(data.blank_pages + ' 页无文字，未做 OCR。');
-    notices.push(mock ? '本机模拟服务只按规则提议任务，不生成答案。' : data.model_enabled ? '自动识别会将问题发送至已配置的模型服务。选定任务可跳过模型。' : '未启用语言模型，引用直接摘自原文。');
+    notices.push(mock ? '本机模拟服务只按规则提议任务，不生成答案。' : vision ? 'Qwen4 模式：问题和可选图片会发送至固定回环模型服务；原文与数值仍由本地工具生成。' : data.model_enabled ? '自动识别会将问题发送至已配置的模型服务。选定任务可跳过模型。' : '未启用语言模型，引用直接摘自原文。');
     $('notice').textContent = notices.join(' ');
     $('send').disabled = false;
   } catch {
@@ -55,7 +60,7 @@ async function init() {
 }
 function display(panel, result) {
   panel.replaceChildren();
-  const service = mock ? '模拟' : '模型';
+  const service = mock ? '模拟' : vision ? 'Qwen4' : '模型';
   if (result.routing === 'model') $('model').textContent = service + ' · 上次成功';
   if (result.routing === 'rejected') $('model').textContent = service + ' · 返回无效';
   if (result.routing === 'model_unavailable') $('model').textContent = service + ' · 上次失败';
@@ -85,40 +90,88 @@ $('composer').onsubmit = async event => {
   const question = $('question').value.trim();
   if (!question || $('send').disabled) return;
   const payload = {question, dataset:$('dataset').value || null, intent:$('intent').value};
-  if (previous && payload.intent === 'auto' && ['再查一次','重复上次'].includes(question)) {
+  const file = vision ? $('image').files[0] : null;
+  let notice = '';
+  if (file) {
+    if (!IMAGE_TYPES.includes(file.type) || !file.size || file.size > IMAGE_MAX_BYTES) {
+      $('imagenote').textContent = '图片不支持或超过 4 MiB。';
+      return;
+    }
+    try {
+      payload.image = {media_type:file.type, data:await readImage(file)};
+    } catch {
+      $('imagenote').textContent = '无法读取图片，请重试。';
+      return;
+    }
+    notice = ' [附图片: ' + file.name + ']';
+  }
+  $('image').value = '';
+  $('imagenote').textContent = '';
+  if (previous && payload.intent === 'auto' && !payload.image && ['再查一次','重复上次'].includes(question)) {
     payload.previous = previous;
   }
   const controller = new AbortController();
   $('cancel').hidden = false;
   $('cancel').onclick = () => controller.abort();
   $('send').hidden = true;
-  $('dataset').disabled = $('intent').disabled = true;
+  $('dataset').disabled = $('intent').disabled = $('image').disabled = true;
   $('intro').hidden = true;
   $('question').value = '';
   $('send').disabled = $('reset').disabled = true;
-  add($('thread'), 'div', question, 'user');
+  add($('thread'), 'div', question + notice, 'user');
   const panel = add($('thread'), 'article', '正在核对…');
   panel.scrollIntoView({block:'start'});
   try {
     const response = await fetch('/ask', {method:'POST', headers:{'Content-Type':'application/json'},
       body:JSON.stringify(payload), signal:AbortSignal.any([controller.signal, AbortSignal.timeout(125000)])});
-    if (!response.ok) throw Error();
+    if (!response.ok) {
+      let code = '';
+      try { code = (await response.json()).error || ''; } catch {}
+      throw Error(code);
+    }
     const result = await response.json();
     controller.signal.throwIfAborted();
     display(panel, result);
     if (result.status === 'ok' && result.routing !== 'context') {
       previous = {question, dataset:payload.dataset, intent:result.intent};
     }
-  } catch {
-    panel.textContent = controller.signal.aborted ? '已取消等待，本机任务可能仍在运行。' : '请求未完成，请检查输入和本地服务后重试。';
+  } catch (error) {
+    const detail = {image_unavailable:'未启用 Qwen4 视觉模式。',
+      image_requires_auto:'图片仅支持自动识别。',
+      image_requires_model:'图片仅支持自动识别。',
+      invalid_turn:'图片或输入不符合类型、大小或尺寸限制。'}[error && error.message];
+    panel.textContent = controller.signal.aborted ? '已取消等待，本机任务可能仍在运行。' : '请求未完成，' + (detail || '请检查输入和本地服务后重试。');
     panel.className = 'error';
     if (!$('question').value) $('question').value = question;
   } finally {
-    $('dataset').disabled = $('intent').disabled = false;
+    $('dataset').disabled = $('intent').disabled = $('image').disabled = false;
     $('cancel').hidden = true;
     $('send').hidden = false;
     $('send').disabled = $('reset').disabled = false;
     panel.scrollIntoView({block:'start'});
+  }
+};
+function readImage(file) {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => {
+      const value = String(reader.result || '');
+      const comma = value.indexOf(',');
+      if (comma < 0) reject(Error());
+      else resolve(value.slice(comma + 1));
+    };
+    reader.onerror = () => reject(Error());
+    reader.readAsDataURL(file);
+  });
+}
+$('image').onchange = () => {
+  const file = $('image').files[0];
+  $('imagenote').textContent = '';
+  if (file && (!IMAGE_TYPES.includes(file.type) || !file.size || file.size > IMAGE_MAX_BYTES)) {
+    $('imagenote').textContent = '图片不支持或超过 4 MiB。';
+    $('image').value = '';
+  } else if (file) {
+    $('imagenote').textContent = file.name + ' · ' + Math.ceil(file.size / 1024) + ' KiB';
   }
 };
 $('question').onkeydown = event => {
@@ -131,6 +184,8 @@ $('dataset').onchange = () => { previous = null; };
 $('reset').onclick = () => {
   previous = null;
   $('intent').value = 'auto';
+  $('image').value = '';
+  $('imagenote').textContent = '';
   $('thread').replaceChildren();
   $('intro').hidden = false;
   $('question').value = '';
