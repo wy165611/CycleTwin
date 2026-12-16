@@ -14,7 +14,8 @@ from pydantic import BaseModel, ConfigDict, Field, TypeAdapter
 import pilot_stats
 import sections
 from .model import (INTENTS, Intent, Qwen4Router, Router, RejectedCall,
-                    UnreliableObservation, OBSERVATION_LABELS)
+                    UnreliableObservation, OBSERVATION_LABELS, OBSERVATION_TEXTURE,
+                    OBSERVATION_VISIBILITY)
 from .rag import Library
 from .evidence import ASKED, compact, select
 from .vision import ImageInput
@@ -23,22 +24,20 @@ Dataset = Annotated[str, Field(pattern=r"^[A-Za-z0-9][A-Za-z0-9_-]{0,47}$")]
 DATASET = TypeAdapter(Dataset)
 MAX_STEPS = 4
 OBSERVE_REQUEST = re.compile(
-    r"只(?:根据|看|依据|基于).{0,12}(?:图|图片|照片)"
-    r"|只(?:看|观察)(?:当前|上传|这张|这).{0,8}(?:图|图片|照片)"
+    r"(?:只|仅)(?:根据|看|依据|基于|观察).{0,12}(?:图|图片|照片|画面)"
+    r"|(?:当前|上传|所传|这张|图中|画面中).{0,8}(?:图|图片|照片|画面).{0,12}(?:描述|观察|可见|纹理|裂纹)"
+    r"|(?:描述|观察).{0,8}(?:可见|图中|画面|这张|当前|上传).{0,12}(?:路表|路面|纹理|裂纹)"
     r"|图片观察"
-    r"|描述.{0,12}(?:路表|路面|纹理|裂纹)"
     r"|不查询以前(?:的)?道路记录"
     r"|对看不清的内容请说看不清"
 )
-DIMENSION = re.compile(
-    r"(?:宽度|深度|长度|宽|深|长)\s*(?:约|大约|为|是|达|有|约计|估计|约)?\s*\d"
-    r"|(?<![A-Za-z0-9])\d+(?:\.\d+)?\s*(?:mm|cm|km|m(?![A-Za-z])|毫米|厘米|公分|米|英寸)"
-)
-CONCLUSION = re.compile(
-    r"严重度|严重等级|严重程度|风险等级|风险较高|高风险|低风险|施工建议|施工方案|维修建议|养护建议"
-    r"|维修方案|养护方案|建议(?:施工|维修|养护|处置|处理|修复)|需要(?:施工|维修|养护|修复)"
-    r"|应(?:施工|维修|养护|修复)"
-)
+OBSERVATION_TEXTURE_TEXT = {
+    "均匀平整": "路表纹理均匀平整",
+    "颗粒状": "可见颗粒状路表纹理",
+    "斑驳粗糙": "路表纹理斑驳粗糙",
+    "看不清": "路表纹理看不清",
+    "不适用": "画面未显示可辨认的道路表面",
+}
 
 
 class Previous(BaseModel):
@@ -142,17 +141,12 @@ def observation_requested(question):
 
 
 def reliable_observation(data):
-    if not isinstance(data, dict) or set(data) != {"visible_texture", "crack_status"}:
+    if not isinstance(data, dict) or set(data) != {
+            "surface_visibility", "surface_texture", "continuous_crack"}:
         return False
-    texture, status = data["visible_texture"], data["crack_status"]
-    if not isinstance(texture, str):
-        return False
-    texture = texture.strip()
-    if not texture or len(texture) > 300 or status not in OBSERVATION_LABELS:
-        return False
-    if DIMENSION.search(texture) or CONCLUSION.search(texture):
-        return False
-    return True
+    return (data["surface_visibility"] in OBSERVATION_VISIBILITY
+            and data["surface_texture"] in OBSERVATION_TEXTURE
+            and data["continuous_crack"] in OBSERVATION_LABELS)
 
 
 def observe_image(ctx, turn):
@@ -168,9 +162,19 @@ def observe_image(ctx, turn):
         return Result(status="unavailable", data={"reason": "observation_unavailable"})
     if not reliable_observation(observation):
         return Result(status="unavailable", data={"reason": "observation_unreliable"})
+    visibility = observation["surface_visibility"]
+    texture = observation["surface_texture"]
+    crack = observation["continuous_crack"]
+    if visibility == "非道路":
+        texture, crack = "不适用", "无法判断"
+    elif visibility in ("模糊", "无法辨认"):
+        texture, crack = "看不清", "无法判断"
+    elif visibility == "清晰路表" and texture == "不适用":
+        return Result(status="unavailable", data={"reason": "observation_unreliable"})
     return Result(status="ok", data={
-        "visible_texture": observation["visible_texture"].strip(),
-        "crack_status": observation["crack_status"],
+        "surface_visibility": visibility,
+        "surface_texture": texture,
+        "crack_status": crack,
         "notice": "图片观察（不是检测或量测）",
     })
 
@@ -180,10 +184,10 @@ def classify(ctx, turn):
         return "image_observation", "explicit"
     if turn.intent != "auto":
         return turn.intent, "explicit"
-    if observation_requested(turn.question):
-        return "image_observation", "model" if isinstance(ctx.router, Qwen4Router) else "rules"
     if ASKED.search(compact(turn.question)) or any(w in turn.question for w in ("条文", "规范", "标准")):
         return "knowledge", "rules"
+    if turn.image is not None and observation_requested(turn.question):
+        return "image_observation", "model" if isinstance(ctx.router, Qwen4Router) else "rules"
     if ctx.router:
         try:
             if turn.image is not None:
@@ -211,11 +215,19 @@ def summarize(name, result):
     if name == "image_observation":
         if result.status == "ok":
             data = result.data
+            status = data["crack_status"]
+            if status == "疑似可见裂纹":
+                detail = OBSERVATION_TEXTURE_TEXT[data["surface_texture"]] + "；可见疑似连续线状裂纹"
+            elif status == "未见明显裂纹":
+                detail = OBSERVATION_TEXTURE_TEXT[data["surface_texture"]] + "；未见明显连续裂纹"
+            else:
+                detail = OBSERVATION_TEXTURE_TEXT[data["surface_texture"]] + \
+                    "；无法确认是否存在连续裂纹（看不清或无法判断）"
             return (
-                f"图片观察（不是检测或量测）：{data['crack_status']}\n"
-                f"可见描述：{data['visible_texture']}\n"
-                "说明：仅基于当前上传图片的可见内容，不查询道路记录或本地文献，"
-                "不估算宽度/深度，不给出严重度、风险或施工结论。"
+                f"图片观察（不是检测或量测）：{status}\n"
+                f"可见描述：{detail}\n"
+                "说明：仅基于当前上传图片的可见观察，不是检测或量测，不查询道路记录或本地文献，"
+                "不提供尺寸量测或工程处置建议。"
             )
         return {
             "image_missing": "图片观察需要先上传一张当前图片；模型未收到图片，未生成观察结果。",

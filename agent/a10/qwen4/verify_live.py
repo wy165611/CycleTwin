@@ -301,6 +301,46 @@ def main():
                     image_echoed=images["crack"] in raw.decode("utf-8", "replace"),
                     key_leak=key in raw.decode("utf-8", "replace"))
 
+                # C13 blind-test text-only standard clause question: must stay local knowledge, never observation
+                std_q = "请描述路面标准第4.7.2条对自行车专用路的要求"
+                st, result, raw = client.request("POST", "/ask", {
+                    "question": std_q, "dataset": "demo", "intent": "auto"})
+                std_ev = event(result)
+                std_answer = result.get("answer") or ""
+                results["cases"]["C13_standard_text_not_observation"] = dict(
+                    http=st, routing=result.get("routing"), intent=result.get("intent"),
+                    status=result.get("status"), plan=result.get("plan"),
+                    tool=std_ev.get("tool"),
+                    local_knowledge_path=(result.get("intent") == "knowledge"
+                                          and result.get("routing") == "rules"
+                                          and result.get("plan") == ["knowledge"]
+                                          and std_ev.get("tool") == "knowledge"),
+                    not_observation=(result.get("intent") != "image_observation"
+                                     and "图片观察" not in (result.get("answer") or "")),
+                    evidence_guard=(result.get("status") == "no_evidence"
+                                    and (std_ev.get("data") or {}).get("reason") == "body_required"),
+                    no_upload_prompt=("上传" not in std_answer and "图片观察" not in std_answer),
+                    answer=std_answer[:160],
+                    key_leak=key in raw.decode("utf-8", "replace"))
+                st, result, raw = client.request("POST", "/ask", {
+                    "question": std_q, "dataset": "demo", "intent": "auto",
+                    "image": {"media_type": "image/png", "data": images["blue"]}})
+                std_img_ev = event(result)
+                std_img_answer = result.get("answer") or ""
+                results["cases"]["C13b_standard_with_image_local_priority"] = dict(
+                    http=st, routing=result.get("routing"), intent=result.get("intent"),
+                    status=result.get("status"), plan=result.get("plan"),
+                    tool=std_img_ev.get("tool"),
+                    local_knowledge_path=(result.get("intent") == "knowledge"
+                                          and result.get("routing") == "rules"
+                                          and result.get("plan") == ["knowledge"]
+                                          and std_img_ev.get("tool") == "knowledge"),
+                    not_observation=(result.get("intent") != "image_observation"),
+                    evidence_guard=(result.get("status") == "no_evidence"
+                                    and (std_img_ev.get("data") or {}).get("reason") == "body_required"),
+                    no_upload_prompt=("上传" not in std_img_answer and "图片观察" not in std_img_answer),
+                    answer=std_img_answer[:160])
+
                 # C9 image observation: same sentence, only image differs (no labels in pixels)
                 obs_q = ("只根据这张图描述可见的路表纹理和是否有连续裂纹；对看不清的内容请说看不清，"
                          "不查询以前的道路记录，不估算宽度深度")
@@ -320,6 +360,8 @@ def main():
                         http=st, routing=result.get("routing"), intent=result.get("intent"),
                         status=result.get("status"), plan=result.get("plan"),
                         crack_status=data.get("crack_status"), expected=expected,
+                        surface_visibility=data.get("surface_visibility"),
+                        surface_texture=data.get("surface_texture"),
                         matches=result.get("intent") == "image_observation"
                         and data.get("crack_status") == expected
                         and result.get("routing") == "model" and result.get("status") == "ok",
@@ -327,9 +369,11 @@ def main():
                         answer_has_status=(expected in answer),
                         no_citations=("citations" not in data and "records" not in data),
                         no_tool_rejection=("工具请求无效" not in answer),
+                        answer_safe=not any(bad in answer for bad in (
+                            "三厘米", "宽约", "中度病害", "一级病害", "灌缝", "严重度", "风险", "施工")),
                         image_echoed=images[img_key] in raw.decode("utf-8", "replace"),
                         key_leak=key in raw.decode("utf-8", "replace"),
-                        answer=(answer[:220] if name in ("crack", "clean") else answer[:160]))
+                        answer=(answer[:240] if name in ("crack", "clean") else answer[:180]))
                 results["cases"]["C9_image_observation"] = observation
 
                 # C10 explicit observation intent through UI option / API field

@@ -20,6 +20,7 @@ from agent.vision import MAX_IMAGE_DIMENSION, ImageInput
 
 OBS_Q = ("只根据这张图描述可见的路表纹理和是否有连续裂纹；对看不清的内容请说看不清，"
          "不查询以前的道路记录，不估算宽度深度")
+STD_Q = "请描述路面标准第4.7.2条对自行车专用路的要求"
 
 
 def png_header(width, height, extra=b""):
@@ -115,8 +116,9 @@ def router(base, timeout=2.0, key="fixture-secret"):
                        timeout=timeout, disable_thinking=True)
 
 
-def observation_result(status, texture="灰色颗粒状路表纹理，看不清细节"):
-    return json.dumps({"visible_texture": texture, "crack_status": status}, ensure_ascii=False)
+def observation_result(crack_status, visibility="清晰路表", texture="颗粒状"):
+    return json.dumps({"surface_visibility": visibility, "surface_texture": texture,
+                       "continuous_crack": crack_status}, ensure_ascii=False)
 
 
 def test_natural_observation_same_question_only_image_differs():
@@ -130,17 +132,22 @@ def test_natural_observation_same_question_only_image_differs():
         assert result["routing"] == "model" and result["plan"] == ["image_observation"]
         assert result["status"] == "ok"
         assert "图片观察" in result["answer"] and "不是检测或量测" in result["answer"]
-        assert "疑似可见裂纹" in result["answer"] and "灰色颗粒" in result["answer"]
+        assert "疑似可见裂纹" in result["answer"]
+        assert "可见颗粒状路表纹理；可见疑似连续线状裂纹" in result["answer"]
         assert "未查询道路记录" not in result["answer"]
         event = result["events"][0]
         assert event["tool"] == "image_observation" and event["status"] == "ok"
         assert event["data"]["crack_status"] == "疑似可见裂纹"
+        assert event["data"]["surface_visibility"] == "清晰路表"
+        assert event["data"]["surface_texture"] == "颗粒状"
         assert "citations" not in event["data"] and "records" not in event["data"]
         assert "tools" not in body1 and "tool_choice" not in body1
         assert body1["response_format"]["type"] == "json_schema"
         schema = body1["response_format"]["json_schema"]
         assert schema["name"] == "image_observation" and schema["strict"] is True
-        assert schema["schema"]["properties"]["crack_status"]["enum"] == list(OBSERVATION_LABELS)
+        assert set(schema["schema"]["properties"]) == {
+            "surface_visibility", "surface_texture", "continuous_crack"}
+        assert schema["schema"]["properties"]["continuous_crack"]["enum"] == list(OBSERVATION_LABELS)
         assert [m["role"] for m in body1["messages"]] == ["system", "user"]
         content = body1["messages"][1]["content"]
         assert content[0] == {"type": "text", "text": OBS_Q}
@@ -148,7 +155,7 @@ def test_natural_observation_same_question_only_image_differs():
         assert "synthetic" not in json.dumps(body1) and "citations" not in json.dumps(body1)
         assert state["requests"][-1]["headers"]["Authorization"] == "Bearer fixture-secret"
 
-        state["content"] = observation_result("未见明显裂纹", "均匀灰色颗粒纹理，未见连续深色线条")
+        state["content"] = observation_result("未见明显裂纹", texture="均匀平整")
         image2 = ImageInput(media_type="image/png", data=IMG2)
         result2 = ask(ctx, Turn(question=OBS_Q, dataset="demo", image=image2))
         body2 = state["requests"][-1]["body"]
@@ -159,6 +166,7 @@ def test_natural_observation_same_question_only_image_differs():
         assert first == second
         assert result2["events"][0]["data"]["crack_status"] == "未见明显裂纹"
         assert "未见明显裂纹" in result2["answer"]
+        assert "路表纹理均匀平整；未见明显连续裂纹" in result2["answer"]
         assert result["events"][0]["data"]["crack_status"] != result2["events"][0]["data"]["crack_status"]
 
 
@@ -179,20 +187,30 @@ def test_explicit_observation_requires_image_and_offline_is_honest():
         assert explicit["events"][0]["data"]["crack_status"] == "疑似可见裂纹"
 
     with session(True) as offline:
-        result = ask(replace(offline, library=BombLibrary()), Turn(question=OBS_Q))
+        result = ask(replace(offline, library=BombLibrary()),
+                     Turn(question="只看当前上传照片", intent="image_observation"))
         assert result["intent"] == "image_observation" and result["status"] == "unavailable"
-        assert result["routing"] == "rules"
+        assert result["routing"] == "explicit"
         assert "未启用 Qwen4 图片观察模式" in result["answer"] and "未生成观察结果" in result["answer"]
         assert "工具请求无效" not in result["answer"]
+        auto_without_image = ask(replace(offline, library=BombLibrary()), Turn(question=OBS_Q))
+        assert auto_without_image["intent"] != "image_observation"
 
 
 @pytest.mark.parametrize("content", [
     "not json",
-    json.dumps({"visible_texture": "灰色纹理"}),
+    json.dumps({"surface_visibility": "清晰路表"}),
     observation_result("确定裂纹"),
-    observation_result("宽度约 12 mm，深度约 3 cm"),
-    observation_result("严重度高，建议施工维修"),
-    observation_result("   "),
+    json.dumps({"visible_texture": "裂缝宽约三厘米，属中度病害，应尽快灌缝",
+                "crack_status": "疑似可见裂纹"}, ensure_ascii=False),
+    json.dumps({"surface_visibility": "清晰路表",
+                "surface_texture": "裂缝宽约三厘米，属中度病害，应尽快灌缝",
+                "continuous_crack": "疑似可见裂纹"}, ensure_ascii=False),
+    "裂缝宽约三厘米，属中度病害，应尽快灌缝",
+    "这条裂缝有三厘米宽，属于一级病害",
+    json.dumps({"surface_visibility": "清晰路表", "surface_texture": "颗粒状",
+                "continuous_crack": "疑似可见裂纹",
+                "visible_texture": "这条裂缝有三厘米宽，属于一级病害"}, ensure_ascii=False),
 ])
 def test_unreliable_observation_is_rejected_honestly(content):
     state = {"content": content}
@@ -203,9 +221,48 @@ def test_unreliable_observation_is_rejected_honestly(content):
         assert result["routing"] == "model_unavailable"
         assert "未生成观察结果" in result["answer"]
         assert "工具请求无效" not in result["answer"]
-        assert "12 mm" not in result["answer"] and "严重度" not in result["answer"]
+        for forbidden in ("三厘米", "宽约", "中度", "一级", "灌缝", "mm", "严重度"):
+            assert forbidden not in result["answer"]
         assert "visible_texture" not in result["events"][0]["data"]
         assert "citations" not in result["events"][0]["data"]
+
+
+@pytest.mark.parametrize("visibility,texture,crack,expected_texture,expected_crack", [
+    ("模糊", "颗粒状", "疑似可见裂纹", "看不清", "无法判断"),
+    ("非道路", "颗粒状", "疑似可见裂纹", "不适用", "无法判断"),
+    ("无法辨认", "颗粒状", "未见明显裂纹", "看不清", "无法判断"),
+])
+def test_boundary_visibility_forces_unable_with_controlled_rendering(
+        visibility, texture, crack, expected_texture, expected_crack):
+    state = {"content": observation_result(crack, visibility, texture)}
+    with stub(state) as (_, base), session(True) as ctx:
+        ctx = replace(ctx, router=router(base), library=BombLibrary())
+        result = ask(ctx, Turn(question=OBS_Q, image=ImageInput(media_type="image/png", data=IMG1)))
+        data = result["events"][0]["data"]
+        assert result["status"] == "ok"
+        assert data["crack_status"] == expected_crack and data["surface_texture"] == expected_texture
+        assert expected_crack in result["answer"]
+        if expected_crack == "无法判断":
+            assert "看不清或无法判断" in result["answer"]
+
+
+def test_standard_text_question_never_diverted_to_observation():
+    state = {"content": observation_result("疑似可见裂纹")}
+    with stub(state) as (_, base), session(True) as ctx:
+        ctx = replace(ctx, router=router(base))
+        result = ask(ctx, Turn(question=STD_Q, dataset="demo"))
+        assert result["intent"] == "knowledge" and result["routing"] == "rules"
+        assert result["plan"] == ["knowledge"]
+        assert state["requests"] == []
+        assert result["intent"] != "image_observation"
+        assert result["events"][0]["tool"] == "knowledge"
+        assert "上传" not in result["answer"] and "图片观察" not in result["answer"]
+        with_image = ask(ctx, Turn(question=STD_Q, dataset="demo",
+                                   image=ImageInput(media_type="image/png", data=IMG1)))
+        assert with_image["intent"] == "knowledge" and with_image["routing"] == "rules"
+        assert state["requests"] == []
+        assert with_image["events"][0]["tool"] == "knowledge"
+        assert "上传" not in with_image["answer"] and "图片观察" not in with_image["answer"]
 
 
 def test_observation_service_failure_and_timeout_do_not_fabricate():
@@ -226,15 +283,16 @@ def test_observation_request_matcher_preserves_data_paths():
     assert observation_requested(OBS_Q)
     assert observation_requested("只看当前上传照片，描述可见内容")
     assert observation_requested("图片观察：路表纹理")
-    for question in ("巡检照片能用于骑行测速吗？",
+    for question in (STD_Q, "巡检照片能用于骑行测速吗？",
                      "请检索本地文献：巡检照片能用于骑行测速吗？",
+                     "请描述路表纹理和连续裂纹", "请观察这张图片",
                      "这是一张合成道路病害图片，请调用合适工具查询这条合成道路的病害记录。",
                      "查询病害记录和来源", "汇总越线率和未知人数"):
         assert not observation_requested(question)
 
 
 def test_observation_server_guards_and_ui_assets():
-    state = {"content": observation_result("无法判断", "看不清")}
+    state = {"content": observation_result("无法判断", texture="看不清")}
     with stub(state) as (_, base), session(True) as ctx:
         ctx = replace(ctx, router=router(base), library=BombLibrary())
         with serving(ctx) as local:

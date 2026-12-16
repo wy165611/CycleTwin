@@ -82,6 +82,8 @@ ct-venv/bin/python -m pytest -q agent/tests
 
 ## CT-Q4-A10-01-FIX1：图片观察修补（2026-12-16）
 
+> 历史记录：FIX1 的 `visible_texture` 自由文本 + `crack_status` 方案已由 FIX2 的结构化三字段白名单方案取代；现行行为以 FIX2 与 `agent/README.md` 为准。
+
 仅补产品可见图片观察结果；未重启/切换现有 A10 Qwen4 服务（PID 131420，`127.0.0.1:8770`，MTP/显存配置不变），不改生产入口、网络或系统。脱敏实测见 [results_fix1.json](results_fix1.json) 与 [browser_result_fix1.json](browser_result_fix1.json)。
 
 ### 实现
@@ -126,3 +128,47 @@ node agent/a10/qwen4/browser_check.mjs <synthetic-image-dir> browser_result.json
 - 纯均匀灰色、无可辨认路表纹理的合成图会保守判为「无法判断」；验证用有/无裂纹合成图带颗粒纹理且图内无标签。
 - C3 的“请检索本地文献：”前缀同义问法仍受既有本地证据匹配限制返回 `no_evidence`，本轮按要求未改匹配规则。
 - 远程没有可用浏览器；浏览器验证使用本机 Chrome 经临时 localhost 转发访问远程临时应用，不新增公网端口或修改网络/系统配置。
+
+## CT-Q4-A10-01-FIX2-DSH：结构化图片观察与规范路由（2026-12-16）
+
+仅继续修补图片观察的受控输出与规范文本路由；沿用同一 A10 Qwen4 服务（PID 131420，`127.0.0.1:8770`，MTP/显存配置不变）只做低量只读 API 与临时回环浏览器复测，不重启/切换模型、不改生产入口、网络或权限，不新建实例、不安装大件、不产生额外费用。脱敏实测见 [results_fix2.json](results_fix2.json) 与 [browser_result_fix2.json](browser_result_fix2.json)。
+
+### 实现
+
+- 用结构化白名单替换 FIX1 的模型自由文本观察：`OBSERVATION_SCHEMA` 严格要求 `surface_visibility ∈ {清晰路表, 模糊, 非道路, 无法辨认}`、`surface_texture ∈ {均匀平整, 颗粒状, 斑驳粗糙, 看不清, 不适用}`、`continuous_crack ∈ {疑似可见裂纹, 未见明显裂纹, 无法判断}`，`additionalProperties=false`。`Qwen4Router.observe()` 与 `reliable_observation()` 都要求恰好这三个字段且值在枚举内；旧 `visible_texture`/`crack_status` 自由文本或额外字段按不可靠输入拒绝。页面只按固定白名单映射渲染「图片观察（不是检测或量测）」、可见描述与固定说明，模型原始自由文本不进入结论。
+- 模糊、非道路、无法辨认保守降级：`模糊/无法辨认 → 看不清 + 无法判断`，`非道路 → 不适用 + 无法判断`，即使模型给出裂纹或纹理也强制覆盖为无法判断；模型返回旧版量测/严重度/施工自由文本（如“裂缝宽约三厘米，属中度病害，应尽快灌缝”“三厘米宽，属于一级病害”）被拒绝为 `observation_unreliable` 并诚实返回未生成结果。
+- 规范文本路由：明确的“规范/条文/标准”查询（含“请描述路面标准第4.7.2条对自行车专用路的要求”）在图片观察判定前固定走本地 `knowledge`；即使随询带图也不被自然图片意图抢占，不调用模型、不提示上传图片、不伪造来源，保留原证据守卫（无匹配正文时 `body_required` / “没有足够依据”）。自然语言图片观察仍要求 `turn.image is not None` 且问题指向当前照片/可见纹理；显式 `image_observation` 缺图诚实提示未生成结果。
+- 保留默认离线、文本/带图工具路由（`tool_calls` 仅选任务，本地决定数据/引用/页码）、URL/多图/超限拒绝与 C3 既有前缀同义问法误拒（匹配规则未改）。
+
+### 实测（真实 A10 Qwen4，只用合成图与临时数据）
+
+- 同一自然问法只换图（C9，A10 live）：裂纹图 → `疑似可见裂纹`（`清晰路表`/`颗粒状`），无裂纹图 → `未见明显裂纹`，模糊图 → `无法判断`（`模糊`/`看不清`），非道路图 → `无法判断`（`非道路`/`不适用`）；四例均为 `intent=image_observation, routing=model, status=ok`，无引用/记录、无工具请求无效，`answer_safe=true`；带图显式意图模糊图同样 `无法判断`。四例用户可见回答全文见 [results_fix2.json](results_fix2.json)。
+- 规范文本（C13）：不传图与带图问“请描述路面标准第4.7.2条对自行车专用路的要求”均为 `intent=knowledge, routing=rules, status=no_evidence, plan=[knowledge], tool=knowledge`，无模型请求；`evidence_guard=true`（`body_required`）、`no_upload_prompt=true` 且保留回答快照，浏览器无图时无「上传图片」提示、无引用，回答固定“没有足够依据…”。前缀同义问法仍 `no_evidence`，C3 原问法（带图工具）仍返回本地合成 PDF 第 2 页原文；正常文本病害/骑行、数据/原文页码与 C6/C7 回退均通过。
+- 缺图/失败（C11/C12）：显式图片意图缺图 → `unavailable`/`explicit`，含“模型未收到图片，未生成观察结果”；错误密钥 → `unavailable`/`model_unavailable`，无伪造标签、无引用、无工具请求无效；错误/超限输入（C5）全部 HTTP 400，默认离线（C8）仍拒绝图片且 `model_enabled=false`。
+- 浏览器（本机 Chrome 159.0.8154.60 headless CDP，经临时 localhost SSH 转发访问远程临时合成演示应用，测试后关闭；真实 A10 服务）：**13 / 13** 通过，含 UI 初始化、图片类型拒绝、选图、裂纹/无裂纹自然问法对应、发送后清空、显式模糊/非道路、本地规范第 2 页、规范文本 C13（无引用、`body_required`、无图片观察）、授权数据路径、360px 移动观察。证据见 [browser_result_fix2.json](browser_result_fix2.json) 与 `browser_check.mjs`。
+- 回归：本地 macOS `pytest -q agent/tests` → **112 passed**；远程 Linux 隔离 venv → **112 passed**；`pytest -q agent/a10/phase3/test_verify.py` → 本地 **20 passed, 20 subtests passed**，远程 Linux **20 passed**。
+
+### 未验证 / 已知边界
+
+- 只用合成纹理图（有/无裂纹、模糊、非道路）与临时合成数据；未用真实道路照片、真实检测量测或真实文献验证，不宣称检测/量测能力。
+- 复用 PID 131420 既有 A10 Qwen4 服务，只做低量只读 API + 浏览器复测；未重启/切换模型、未改 MTP、未重新跑显存/吞吐基准或 32K 上下文，未改生产入口、网络或权限，未新建实例、未安装大件。
+- 远程无可用浏览器；用本机 Chrome 经临时 localhost 转发，仅验证 1280×900 与 360px 视口，不代表其他浏览器或真实手机。
+- 保留已知 C3 前缀同义问法误拒，未扩大范围修改匹配规则；仍待 Dot/Astra Ultra 独立验收。
+
+### 复跑命令（FIX2）
+
+```bash
+python -m pytest -q agent/tests              # 112 passed
+python -m pytest -q agent/a10/phase3/test_verify.py  # 20 passed, 20 subtests passed
+
+# A10 只读联测（远程 dsw-a10，密钥进程内读取不打印）
+ct-venv/bin/python agent/a10/qwen4/verify_live.py \
+  --key-file /mnt/workspace/qwen4-35b-a3b/run/api_key \
+  --base-url http://127.0.0.1:8770/v1 --out logs/verify_live_fix2.json
+
+# 浏览器核对：临时合成演示应用 + 本机 Chrome headless（结束后清理）
+ct-venv/bin/python agent/a10/qwen4/browser_serve.py \
+  --key-file /mnt/workspace/qwen4-35b-a3b/run/api_key --port 8781
+# 本地：ssh -N -L 127.0.0.1:8781:127.0.0.1:8781 dsw-a10
+node agent/a10/qwen4/browser_check.mjs <synthetic-image-dir> browser_result_fix2.json
+```

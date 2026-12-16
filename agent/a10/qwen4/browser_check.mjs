@@ -169,6 +169,27 @@ check('browser_local_normative_path', rag.blockquotes.length === 1
   && rag.quotes.some(q => q.includes('连续视频'))
   && rag.answer.includes('原文摘录'), rag);
 
+// Blind-test standard text question without image must stay local knowledge, not image observation.
+await setIntent('auto');
+await setQuestion('请描述路面标准第4.7.2条对自行车专用路的要求');
+const standard = await submitAndWait();
+check('browser_standard_text_local_knowledge', standard.observation === null
+  && !standard.text.includes('图片观察（不是检测或量测')
+  && !standard.text.includes('工具请求无效')
+  && standard.text.includes('计划 文献检索')
+  && standard.blockquotes.length === 0
+  && standard.details.some(d => d.includes('"reason": "body_required"'))
+  && standard.answer.includes('没有足够依据'), standard);
+
+// Recheck authorized local dataset path through the real model tool_calls route.
+await setIntent('auto');
+await setQuestion('查询病害记录和来源');
+const dataset = await submitAndWait();
+check('browser_authorized_data_path', dataset.observation === null
+  && dataset.answer.includes('1 条病害记录')
+  && dataset.details.some(d => d.includes('synthetic-central-1'))
+  && !dataset.text.includes('工具请求无效'), dataset);
+
 // Mobile-width visibility check for the observation badge/answer.
 await send('Emulation.setDeviceMetricsOverride', { width: 360, height: 800, deviceScaleFactor: 1, mobile: true });
 await evaluate(`([...document.querySelectorAll('#prompts button')].find(b => b.querySelector('span')?.innerText === '图片观察')).click(); true`);
