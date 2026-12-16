@@ -6,6 +6,7 @@ const APP = process.env.APP_URL || 'http://127.0.0.1:8781/';
 const IMG_DIR = process.argv[2];
 const OUT = process.argv[3];
 const OBS_Q = '只根据这张图描述可见的路表纹理和是否有连续裂纹；对看不清的内容请说看不清，不查询以前的道路记录，不估算宽度深度';
+const NEGATED_NORM_Q = '只看这张照片描述可见路表和裂纹，不要查规范或以往记录。';
 
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 const checks = [];
@@ -180,6 +181,32 @@ check('browser_standard_text_local_knowledge', standard.observation === null
   && standard.blockquotes.length === 0
   && standard.details.some(d => d.includes('"reason": "body_required"'))
   && standard.answer.includes('没有足够依据'), standard);
+
+// FIX3: explicitly excluded norm word must not preempt observation of the uploaded image.
+await setIntent('auto');
+await setQuestion(NEGATED_NORM_Q);
+await setFiles('road_crack.png');
+const negatedNorm = await submitAndWait();
+check('browser_negated_norm_with_image_observes', negatedNorm.observation === '图片观察 · 不是检测或量测'
+  && negatedNorm.answer && negatedNorm.answer.includes('图片观察（不是检测或量测）：疑似可见裂纹')
+  && negatedNorm.lastUser.includes('road_crack.png')
+  && negatedNorm.blockquotes.length === 0
+  && !negatedNorm.answer.includes('没有足够依据')
+  && !negatedNorm.text.includes('计划 文献检索')
+  && negatedNorm.details.some(d => d.includes('"crack_status": "疑似可见裂纹"')), negatedNorm);
+
+// FIX3: a real positive norm request with an attached image still stays on local evidence.
+await setIntent('auto');
+await setQuestion('请查规范：路面标准对自行车专用路的要求是什么？');
+await setFiles('road_crack.png');
+const positiveNormImage = await submitAndWait();
+check('browser_positive_norm_with_image_local', positiveNormImage.observation === null
+  && positiveNormImage.lastUser.includes('road_crack.png')
+  && positiveNormImage.answer.includes('没有足够依据')
+  && positiveNormImage.text.includes('计划 文献检索')
+  && !positiveNormImage.text.includes('图片观察（不是检测或量测')
+  && positiveNormImage.blockquotes.length === 0
+  && positiveNormImage.details.some(d => d.includes('"reason": "body_required"')), positiveNormImage);
 
 // Recheck authorized local dataset path through the real model tool_calls route.
 await setIntent('auto');

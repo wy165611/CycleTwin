@@ -31,6 +31,21 @@ OBSERVE_REQUEST = re.compile(
     r"|不查询以前(?:的)?道路记录"
     r"|对看不清的内容请说看不清"
 )
+STANDARD_TERMS = ("条文", "规范", "标准")
+_STANDARD = r"(?:条文|规范|标准)"
+_STANDARD_GROUP = (_STANDARD + r"(?:\s*(?:或者|或|以及|还有|和|及|与|、|/)\s*" +
+                   _STANDARD + r")*")
+_NEGATION = (r"(?:(?<!要)不要|不用|不必|不需要|不须|无需|不准|不许|禁止|"
+             r"(?<![特分差告级类性识区])别|勿|不)")
+_LOOKUP = r"(?:查询|检索|查阅|参考|依据|查|看|用|调用|找|翻|读|问)"
+_NEGATED_STANDARD = re.compile(
+    _NEGATION + r"\s*(?:再|去|任何|相关|这些|那些|所有)*\s*" + _LOOKUP + r"?\s*"
+    r"(?:任何|相关|这些|那些|所有)*\s*" + _STANDARD_GROUP
+)
+_STANDARD_NEGATED_AFTER = re.compile(
+    _STANDARD_GROUP + r"\s*(?:也|都|就|全|直接)?\s*" + _NEGATION +
+    r"\s*(?:再|去)?\s*" + _LOOKUP
+)
 OBSERVATION_TEXTURE_TEXT = {
     "均匀平整": "路表纹理均匀平整",
     "颗粒状": "可见颗粒状路表纹理",
@@ -140,6 +155,15 @@ def observation_requested(question):
     return bool(OBSERVE_REQUEST.search(question))
 
 
+def standard_requested(question):
+    """Keep real clause/style requests local without treating an excluded norm word as one."""
+    if ASKED.search(compact(question)):
+        return True
+    remaining = _NEGATED_STANDARD.sub("", question)
+    remaining = _STANDARD_NEGATED_AFTER.sub("", remaining)
+    return any(word in remaining for word in STANDARD_TERMS)
+
+
 def reliable_observation(data):
     if not isinstance(data, dict) or set(data) != {
             "surface_visibility", "surface_texture", "continuous_crack"}:
@@ -184,7 +208,7 @@ def classify(ctx, turn):
         return "image_observation", "explicit"
     if turn.intent != "auto":
         return turn.intent, "explicit"
-    if ASKED.search(compact(turn.question)) or any(w in turn.question for w in ("条文", "规范", "标准")):
+    if standard_requested(turn.question):
         return "knowledge", "rules"
     if turn.image is not None and observation_requested(turn.question):
         return "image_observation", "model" if isinstance(ctx.router, Qwen4Router) else "rules"

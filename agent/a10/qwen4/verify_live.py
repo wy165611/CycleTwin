@@ -341,6 +341,66 @@ def main():
                     no_upload_prompt=("上传" not in std_img_answer and "图片观察" not in std_img_answer),
                     answer=std_img_answer[:160])
 
+                # C14 FIX3 blind test: an explicitly negated norm word must not preempt observation.
+                for name, question, img_key, expected in (
+                        ("C14_negated_norm_with_image_crack",
+                         "只看这张照片描述可见路表和裂纹，不要查规范或以往记录。",
+                         "road_crack", "疑似可见裂纹"),
+                        ("C14b_negated_norm_synonym_with_image_clean",
+                         "只看当前这张照片描述可见路表和裂纹，不用查规范或以往记录。",
+                         "road_clean", "未见明显裂纹")):
+                    st, result, raw = client.request("POST", "/ask", {
+                        "question": question, "dataset": "demo", "intent": "auto",
+                        "image": {"media_type": "image/png", "data": images[img_key]}})
+                    neg_ev = event(result)
+                    neg_data = neg_ev.get("data") or {}
+                    neg_answer = result.get("answer") or ""
+                    results["cases"][name] = dict(
+                        http=st, question=question, routing=result.get("routing"),
+                        intent=result.get("intent"), status=result.get("status"),
+                        plan=result.get("plan"), tool=neg_ev.get("tool"),
+                        crack_status=neg_data.get("crack_status"), expected=expected,
+                        surface_visibility=neg_data.get("surface_visibility"),
+                        surface_texture=neg_data.get("surface_texture"),
+                        matches=(result.get("intent") == "image_observation"
+                                 and neg_ev.get("tool") == "image_observation"
+                                 and result.get("routing") == "model"
+                                 and result.get("status") == "ok"
+                                 and neg_data.get("crack_status") == expected),
+                        no_knowledge_fallback=("没有足够依据" not in neg_answer
+                                               and "citations" not in neg_data
+                                               and "records" not in neg_data),
+                        answer_has_label=("图片观察" in neg_answer and "不是检测或量测" in neg_answer),
+                        answer_safe=not any(bad in neg_answer for bad in (
+                            "三厘米", "宽约", "中度病害", "一级病害", "灌缝", "严重度", "风险", "施工")),
+                        image_echoed=images[img_key] in raw.decode("utf-8", "replace"),
+                        key_leak=key in raw.decode("utf-8", "replace"),
+                        answer=neg_answer[:240])
+
+                # C15 FIX3: an un-negated norm request still wins over observation even with image.
+                pos_q = "请查规范：路面标准对自行车专用路的要求是什么？"
+                st, result, raw = client.request("POST", "/ask", {
+                    "question": pos_q, "dataset": "demo", "intent": "auto",
+                    "image": {"media_type": "image/png", "data": images["blue"]}})
+                pos_ev = event(result)
+                pos_data = pos_ev.get("data") or {}
+                pos_answer = result.get("answer") or ""
+                results["cases"]["C15_positive_norm_with_image_local_priority"] = dict(
+                    http=st, question=pos_q, routing=result.get("routing"),
+                    intent=result.get("intent"), status=result.get("status"),
+                    plan=result.get("plan"), tool=pos_ev.get("tool"),
+                    local_knowledge_path=(result.get("intent") == "knowledge"
+                                          and result.get("routing") == "rules"
+                                          and result.get("plan") == ["knowledge"]
+                                          and pos_ev.get("tool") == "knowledge"),
+                    evidence_guard=(result.get("status") == "no_evidence"
+                                    and pos_data.get("reason") == "body_required"),
+                    not_observation=(result.get("intent") != "image_observation"
+                                     and "图片观察" not in pos_answer),
+                    no_upload_prompt=("上传" not in pos_answer),
+                    answer=pos_answer[:160],
+                    key_leak=key in raw.decode("utf-8", "replace"))
+
                 # C9 image observation: same sentence, only image differs (no labels in pixels)
                 obs_q = ("只根据这张图描述可见的路表纹理和是否有连续裂纹；对看不清的内容请说看不清，"
                          "不查询以前的道路记录，不估算宽度深度")

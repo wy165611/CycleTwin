@@ -21,6 +21,8 @@ from agent.vision import MAX_IMAGE_DIMENSION, ImageInput
 OBS_Q = ("只根据这张图描述可见的路表纹理和是否有连续裂纹；对看不清的内容请说看不清，"
          "不查询以前的道路记录，不估算宽度深度")
 STD_Q = "请描述路面标准第4.7.2条对自行车专用路的要求"
+NEGATED_NORM_Q = "只看这张照片描述可见路表和裂纹，不要查规范或以往记录。"
+NEGATED_NORM_SYN_Q = "只看当前这张照片描述可见路表和裂纹，不用查规范或以往记录。"
 
 
 def png_header(width, height, extra=b""):
@@ -263,6 +265,40 @@ def test_standard_text_question_never_diverted_to_observation():
         assert state["requests"] == []
         assert with_image["events"][0]["tool"] == "knowledge"
         assert "上传" not in with_image["answer"] and "图片观察" not in with_image["answer"]
+
+
+@pytest.mark.parametrize("question", [NEGATED_NORM_Q, NEGATED_NORM_SYN_Q])
+def test_negated_norm_word_does_not_preempt_observation(question):
+    state = {"content": observation_result("疑似可见裂纹")}
+    with stub(state) as (_, base), session(True) as ctx:
+        ctx = replace(ctx, router=router(base), library=BombLibrary())
+        result = ask(ctx, Turn(question=question, dataset="demo",
+                               image=ImageInput(media_type="image/png", data=IMG1)))
+        assert result["intent"] == "image_observation"
+        assert result["routing"] == "model" and result["plan"] == ["image_observation"]
+        assert result["status"] == "ok" and "疑似可见裂纹" in result["answer"]
+        assert result["events"][0]["tool"] == "image_observation"
+        body = state["requests"][-1]["body"]
+        content = body["messages"][1]["content"]
+        assert content[0] == {"type": "text", "text": question}
+        assert content[1]["image_url"]["url"] == "data:image/png;base64," + IMG1
+        assert "tools" not in body and "tool_choice" not in body
+
+
+def test_positive_norm_request_with_image_stays_local_knowledge():
+    state = {"content": observation_result("疑似可见裂纹")}
+    with stub(state) as (_, base), session(True) as ctx:
+        ctx = replace(ctx, router=router(base))
+        for question in ("请查规范：路面标准对自行车专用路的要求是什么？",
+                         "请依据现行条文说明自行车专用路的要求"):
+            result = ask(ctx, Turn(question=question, dataset="demo",
+                                   image=ImageInput(media_type="image/png", data=IMG1)))
+            assert result["intent"] == "knowledge" and result["routing"] == "rules"
+            assert result["plan"] == ["knowledge"] and result["status"] == "no_evidence"
+            assert "没有足够依据" in result["answer"]
+            assert "图片观察" not in result["answer"] and "上传" not in result["answer"]
+            assert result["events"][0]["tool"] == "knowledge"
+            assert state["requests"] == []
 
 
 def test_observation_service_failure_and_timeout_do_not_fabricate():

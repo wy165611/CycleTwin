@@ -172,3 +172,46 @@ ct-venv/bin/python agent/a10/qwen4/browser_serve.py \
 # 本地：ssh -N -L 127.0.0.1:8781:127.0.0.1:8781 dsw-a10
 node agent/a10/qwen4/browser_check.mjs <synthetic-image-dir> browser_result_fix2.json
 ```
+
+## CT-Q4-A10-01-FIX3-DSH：规范词否定边界（2026-12-16）
+
+仅修 FIX2 后仍存在的意图边界：附当前图片问“只看这张照片描述可见路表和裂纹，不要查规范或以往记录。”时，原裸关键词守卫被“规范”抢占，错误走本地 `knowledge`，未看图，只返回依据不足。沿用同一 A10 Qwen4 服务（PID 131420，`127.0.0.1:8770`，MTP/显存配置不变）只做低量只读 API 与临时回环浏览器复测，不重启/切换模型，不改生产入口、网络或权限；不扩大 C3 证据匹配，不改视觉受控输出、默认离线或只读工具权限，不新增模型、编排或通用意图系统。脱敏实测见 [results_fix3.json](results_fix3.json) 与 [browser_result_fix3.json](browser_result_fix3.json)。
+
+### 实现
+
+- `agent/core.py` 增加窄辅助 `standard_requested(question)` 替代原裸关键词拦截：`ASKED` 条号/条引用始终为真（真实引用仍走本地证据，不被否定词绕过）；否则只剥离明确的否定规范查询短语（如“不要查规范或以往记录”“不用查规范或以往记录”），剥离后仍有未否定的 `条文/规范/标准` 才走 `knowledge`。否定识别限定在规范词/查询词及常见语序（不要/不用/不必/不需要/不须/无需/禁止/别/勿等 + 查/看/用/参考等），不是通用自然语言否定解析；“要不要查规范”“特别查规范”“分别查规范”仍按正向保留。`classify` 只替换该条件，优先级顺序不变（显式图片意图 → 规范 → 带图自然图片观察 → 模型意图路由 → 本地旧规则）；当前无图或问题不明确指向当前图时不会因此进入观察。
+- 回归（`agent/tests/test_observation.py`）：新增精确反例及同义否定“只看当前这张照片描述可见路表和裂纹，不用查规范或以往记录。”，均在真实附图、`BombLibrary` 与 Qwen4 stub 下要求 `image_observation`→model，模型请求含原问题与原图 URL，不调用本地库/数据工具；正向“请查规范：路面标准对自行车专用路的要求是什么？”“请依据现行条文说明自行车专用路的要求”带图仍为 `knowledge`/rules/no_evidence 且零模型请求。原 4.7.2 有图/无图等测试保留。
+- `verify_live.py` 增 C14/C14b（精确反例+同义否定，分别用裂纹/无裂纹图）与 C15（正向查规范带图），保留 C13/C13b/C9 等；`browser_check.mjs` 增对应两个 UI 检查，原 13 项保留。
+
+### 实测（真实 A10 Qwen4，仅合成图/临时数据）
+
+- 精确盲测反例 C14（`road_crack.png`）：`intent=image_observation, routing=model, status=ok, tool=image_observation`；`surface_visibility=清晰路表, surface_texture=颗粒状, crack_status=疑似可见裂纹`，用户可见回答以“图片观察（不是检测或量测）：疑似可见裂纹”开头并显示固定说明；无引用/无记录、无知识检索或上传提示、`answer_safe=true`、原图未回显、无密钥泄漏。
+- 同义否定 C14b（`road_clean.png`）：同为 `image_observation`/model/ok，`crack_status=未见明显裂纹`，无引用/无记录；与 C14 同一句式仅换图，用户可见结果对应不同。
+- 原 4.7.2 无图/带图（C13/C13b）与正向查规范带图（C15）均为 `knowledge/rules/no_evidence`，`plan=[knowledge], tool=knowledge, evidence_guard=true`（`body_required`）、`no_upload_prompt=true`，无图片观察、无引用/伪造来源；未传图不提示上传，带图也不改道。C9 原自然问法四图结果保持（裂纹→疑似可见裂纹；无裂纹→未见明显裂纹；模糊/非道路→无法判断）；C10/C11/C12、C5 全部 HTTP 400、C3 原问法第 2 页原文、C3 前缀同义误拒仍 `no_evidence`、C1/C2/C4/C6/C7/C8 保持通过。
+- 浏览器（本机 Chrome 159.0.8154.60 headless CDP，经临时 localhost SSH 转发访问远程临时合成演示应用，真实 A10，测后关闭）：**15 / 15** 通过。新增 `browser_negated_norm_with_image_observes`（精确反例真实选图，显示“图片观察 · 不是检测或量测”，`lastUser` 含 `road_crack.png`，无引用、无“计划 文献检索”，details `crack_status=疑似可见裂纹`）与 `browser_positive_norm_with_image_local`（正向查规范带图仍为“没有足够依据”/无证据、`body_required`、无图片观察，`lastUser` 含图）。原 13 项（含 C13 无图、两个原始自然问法图片对应、授权数据路径、360px）全部仍过。
+- 回归：本地 `pytest -q agent/tests` → **115 passed**；远程 Linux 隔离 venv → **115 passed**；`pytest -q agent/a10/phase3/test_verify.py` → 本地 **20 passed, 20 subtests passed**，远程 Linux **20 passed**；`node --check` 与 `git diff --check` 通过。
+
+### 未验证 / 已知边界
+
+- 只用合成纹理图（有/无裂纹、模糊、非道路）与临时合成数据；未用真实道路照片、真实检测量测或真实文献验证，不宣称检测/量测能力。
+- 复用 PID 131420 既有 A10 Qwen4 服务，只做低量只读 API + 浏览器复测；未重启/切换模型、未改 MTP、未重新跑显存/吞吐基准或 32K 上下文，未改生产入口、网络或权限，未新建实例、未安装大件。
+- 远程无可用浏览器；用本机 Chrome 经临时 localhost 转发，仅验证 1280×900 与 360px 视口，不代表其他浏览器或真实手机。
+- 否定识别只覆盖明确的规范词否定及常见简明语序，未覆盖所有自然语言否定；若句法超出范围且仍留下未否定规范词，仍保守走本地 `knowledge`（可能误拒观察）。保留已知 C3 前缀同义问法误拒，未扩大范围修改匹配规则；仍待 Dot/Astra Ultra 独立验收。
+
+### 复跑命令（FIX3）
+
+```bash
+python -m pytest -q agent/tests              # 115 passed
+python -m pytest -q agent/a10/phase3/test_verify.py  # 20 passed, 20 subtests passed
+
+# A10 只读联测（远程 dsw-a10，密钥进程内读取不打印）
+ct-venv/bin/python agent/a10/qwen4/verify_live.py \
+  --key-file /mnt/workspace/qwen4-35b-a3b/run/api_key \
+  --base-url http://127.0.0.1:8770/v1 --out logs/verify_live_fix3.json
+
+# 浏览器核对：临时合成演示应用 + 本机 Chrome headless（结束后清理）
+ct-venv/bin/python agent/a10/qwen4/browser_serve.py \
+  --key-file /mnt/workspace/qwen4-35b-a3b/run/api_key --port 8781
+# 本地：ssh -N -L 127.0.0.1:8781:127.0.0.1:8781 dsw-a10
+node agent/a10/qwen4/browser_check.mjs <synthetic-image-dir> browser_result_fix3.json
+```
