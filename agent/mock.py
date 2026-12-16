@@ -6,7 +6,23 @@ import time
 from uuid import uuid4
 
 
+GENERAL_TERMS = (
+    "是什么", "什么是", "什么叫", "定义", "概念", "原理", "机理", "成因", "为什么",
+    "区别", "分类", "特征", "特点", "作用", "含义",
+)
+GENERAL_REPLY = (
+    "坑槽是沥青路面局部材料散失后形成的凹坑，属于路面病害的一种。"
+    "它通常与行车荷载、水分和温度等共同作用有关。"
+)
+
+
+def is_general_question(text):
+    return any(term in text for term in GENERAL_TERMS)
+
+
 def route(text):
+    if is_general_question(text):
+        return "knowledge"
     for name, terms in {
         "simulation": ("仿真",), "optimization": ("优化",), "risk": ("风险",),
         "draft": ("报告", "草稿"), "knowledge": ("文献", "照片", "测速"),
@@ -32,6 +48,20 @@ def reply(body):
         return {"content": "模拟 · 已收到工具响应"}
     if last["role"] != "user":
         raise ValueError
+    response_format = body.get("response_format") or {}
+    schema = response_format.get("json_schema") if isinstance(response_format, dict) else None
+    if isinstance(schema, dict) and schema.get("name") == "general_concept_explanation":
+        if "/refuse" in text:
+            return {"content": json.dumps({"scope": "refuse", "explanation": ""}, ensure_ascii=False)}
+        if "/long" in text:
+            return {"content": json.dumps({"scope": "general", "explanation": "长" * 241},
+                                          ensure_ascii=False)}
+        if "/cite" in text:
+            return {"content": json.dumps(
+                {"scope": "general", "explanation": "坑槽是一种路面病害，来源：https://example.invalid/page"},
+                ensure_ascii=False)}
+        return {"content": json.dumps({"scope": "general", "explanation": GENERAL_REPLY},
+                                      ensure_ascii=False)}
     if body.get("tools"):
         name = route(text)
         offered = {tool["function"]["name"] for tool in body["tools"]}

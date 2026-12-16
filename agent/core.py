@@ -31,6 +31,33 @@ OBSERVE_REQUEST = re.compile(
     r"|不查询以前(?:的)?道路记录"
     r"|对看不清的内容请说看不清"
 )
+GENERAL_LABEL = "通用解释 · 未检索到依据"
+GENERAL_DISCLAIMER = "非规范引用"
+GENERAL_CUE = re.compile(
+    r"是什么|啥意思|是啥|什么叫|什么是|何谓|定义|概念|含义|指的是|是指|"
+    r"原理|机理|机制|成因|形成|为什么|为何|区别|差异|相同点|不同点|联系|分类|"
+    r"类型|种类|特征|特点|表现|作用|影响|危害|原因|因素|"
+    r"(?:请|麻烦)?(?:简要|简单)?(?:介绍|解释|说明|讲讲|说说|谈谈)(?:一下)?"
+)
+# This is only a cheap prefilter. The Qwen4 structured judgment makes the final
+# decision; a false positive here is never allowed to turn into an explanation.
+GENERAL_BLOCK = re.compile(
+    r"标准|规范|规程|条文|规定|条款|[0-9０-９]|"
+    r"限值|阈值|上限|下限|最大值|最小值|标准值|数值|取值|参数|指标|容许|允许|"
+    r"多少|几(?:毫米|厘米|分米|米|个|年|天|级|种|类)|多(?:厚|宽|深|高|大|长|重)|"
+    r"强度|压实度|厚度|宽度|深度|坡度|温度|配合比|配比|标号|"
+    r"施工|修补|修复|维修|养护|处置|处治|灌缝|摊铺|碾压|加固|改造|方案|工艺|工序|"
+    r"做法|措施|建议|步骤|流程|怎么(?:办|做|处理|修|补)|如何(?:做|处理|修|补)|"
+    r"应该(?:怎么|如何)|需不需要|要不要|能不能|能否|可不可以|是否应该|"
+    r"路段|国道|省道|县道|乡道|高速公路|高速|具体道路|哪条路|哪一段|桩号|里程|现场|"
+    r"路口|交叉口|桥梁|隧道|"
+    r"(?:某|这|那|该|哪)(?:条|段|个)?(?:路|路段|公路|道路)|本(?:条|段)?(?:路|路段|道路|公路)|"
+    r"等级|评级|评定|严重度|风险|事故|安全|寿命|承载力|可靠度|"
+    r"轨迹|数据|记录|表格|文件|数据库|授权|权限|查询|检索|调用|工具|统计|计算|"
+    r"给出|列出|告诉我|帮我|查一下|找一下|下载|导出|原始|上传|附件|"
+    r"图片|照片|图像|视频|影像|画面|巡检|测速|速度|越线|减速|骑行|镜头|无人机|观察|"
+    r"另外|顺便|同时|还要|再帮|除此之外|外加|并且|以及"
+)
 STANDARD_TERMS = ("条文", "规范", "标准")
 _STANDARD = r"(?:条文|规范|标准)"
 _STANDARD_GROUP = (_STANDARD + r"(?:\s*(?:或者|或|以及|还有|和|及|与|、|/)\s*" +
@@ -223,6 +250,15 @@ def reliable_observation(data):
             and data["continuous_crack"] in OBSERVATION_LABELS)
 
 
+def general_concept_requested(question):
+    """Only a text-only, single, general concept/principle request may reach the gate."""
+    if not GENERAL_CUE.search(question) or GENERAL_BLOCK.search(question):
+        return False
+    if observation_requested(question) or standard_requested(question):
+        return False
+    return not speed_method_requested(question)
+
+
 def observe_image(ctx, turn):
     if not isinstance(ctx.router, Qwen4Router):
         return Result(status="unavailable", data={"reason": "observation_disabled"})
@@ -391,6 +427,23 @@ def ask(ctx: Context, turn: Turn):
             routing = "model_unavailable"
         else:
             routing = "explicit" if turn.intent == "image_observation" else "rules"
+    general = None
+    answer = summarize(intent, steps[intent])
+    if (intent == "knowledge" and routing in ("model", "explicit")
+            and steps["knowledge"].status == "no_evidence"
+            and turn.image is None and general_concept_requested(turn.question)
+            and isinstance(ctx.router, Qwen4Router)):
+        try:
+            explanation = ctx.router.general_explanation(turn.question)
+        except Exception:
+            explanation = None
+        if explanation:
+            general = {"label": GENERAL_LABEL, "disclaimer": GENERAL_DISCLAIMER,
+                       "text": explanation}
+            answer = explanation
     events = [dict(tool=k, **v.model_dump(mode="json")) for k, v in steps.items()]
-    return dict(intent=intent, routing=routing, plan=plan, events=events,
-                answer=summarize(intent, steps[intent]), status=steps[intent].status)
+    result = dict(intent=intent, routing=routing, plan=plan, events=events,
+                  answer=answer, status=steps[intent].status)
+    if general:
+        result["general_explanation"] = general
+    return result

@@ -2,6 +2,8 @@
 
 仅用于离线审阅与复跑；所有测试数据均为合成，不含密钥、真实私件或权重。最终实测见 [results.json](results.json)。
 
+CT-Q4-GENERAL-FALLBACK-01 的无依据通用解释验收、实测数与未验证边界见 [general-fallback.md](general-fallback.md)。
+
 ## 当前状态（2026-12-16）
 
 - 旧 `Qwen3-14B-AWQ` 权重已按用户明确指示删除 2 个 safetensors 分片（`9,976,690,240` 字节，文件系统释放 `9,976,700,928` 字节 ≈ 9.29 GiB）。删除前核对：旧服务 PID 14858 已不存在、8766 未监听、真实路径为 `/mnt/workspace/qwen3-14b/model`、文件均为普通非链接文件、SHA256 与阶段三 `agent/a10/phase3/results.json` 一致。旧配置、密钥、`model.safetensors.index.json`、tokenizer 及其他文件保留；如需回滚 Qwen3 需重新下载旧权重并校验。

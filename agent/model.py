@@ -2,6 +2,7 @@
 from typing import Literal, Protocol
 
 import json
+import re
 
 import httpx
 from pydantic import BaseModel, ConfigDict, Field, SecretStr, TypeAdapter, field_validator, model_validator
@@ -13,6 +14,9 @@ MAX_CLASSIFY_CHARS = 240
 CLASSIFY_MAX_TOKENS = 24
 QWEN4_MAX_QUESTION_CHARS = 500
 QWEN4_MAX_TOKENS = 64
+GENERAL_MAX_TOKENS = 256
+GENERAL_MAX_CHARS = 240
+GENERAL_SCHEMA_NAME = "general_concept_explanation"
 TOOL_DESCRIPTIONS = {
     "knowledge": "retrieve a local document quote with page and character offset",
     "distress": "query authorized synthetic or local road distress records",
@@ -123,6 +127,10 @@ class UnreliableObservation(ValueError):
     """The model did not return a valid bounded image observation."""
 
 
+class GeneralExplanationRejected(ValueError):
+    """The model did not return a valid bounded general explanation."""
+
+
 OBSERVATION_LABELS = ("疑似可见裂纹", "未见明显裂纹", "无法判断")
 OBSERVATION_VISIBILITY = ("清晰路表", "模糊", "非道路", "无法辨认")
 OBSERVATION_TEXTURE = ("均匀平整", "颗粒状", "斑驳粗糙", "看不清", "不适用")
@@ -153,6 +161,36 @@ OBSERVATION_SYSTEM = (
     "continuous_crack=无法判断。\n"
     "- 不要因为图片是合成图或示意图就判为无法判断；只要可见路面纹理或裂纹就按可见内容判断。\n"
     "- 不查询道路记录；不估算或描述宽度/深度/长度等尺寸；不输出严重度、风险、施工或养护结论。"
+)
+
+GENERAL_SYSTEM = (
+    "你是 CycleTwin 的通用概念解释兜底：本地知识库没有检索到依据。"
+    "只有当整条问题明确只问通用概念、定义或原理，并且不涉及规范条文或具体标准值、"
+    "施工/修补/养护建议、具体路段的养护等级或风险、实际轨迹或数据、图片视频观察，"
+    "也没有把这些和概念问题混在一起时，才把 scope 设为 general。"
+    "任何含糊、混合或涉及具体对象/数值/操作的问题，都把 scope 设为 refuse。"
+    "只输出 JSON，严格包含 scope 和 explanation。scope=general 时，"
+    "用 1–3 句中文给出简短概念解释，不超过 240 个字符，不编造出处、页码、链接、书名、"
+    "标准号或具体数值，不提供施工、养护、等级或风险结论；scope=refuse 时 explanation 为空字符串。"
+)
+GENERAL_SCHEMA = {
+    "type": "object",
+    "properties": {
+        "scope": {"type": "string", "enum": ["general", "refuse"]},
+        "explanation": {"type": "string"},
+    },
+    "required": ["scope", "explanation"],
+    "additionalProperties": False,
+}
+GENERAL_FORBIDDEN_OUTPUT = re.compile(
+    r"https?://|www\.|\b[a-z0-9-]+(?:\.[a-z0-9-]+)*\.(?:[a-z]{2,}|invalid)(?![a-z0-9-])|"
+    r"\[[^\]]+\]\([^)]*\)|《[^》]*》|"
+    r"第\s*[0-9一二三四五六七八九十零〇两]+\s*(?:页|条|款|项|章)|"
+    r"(?:JTG|JTJ|CJJ|GB|DB\d*)\s*(?:/T)?\s*[A-Z]?\s*\d+|"
+    r"doi\s*[:：]?|来源|出处|引自|参见|详见|转引自|参考文献|\[[0-9]+\]|[0-9０-９]|"
+    r"标准|规范|规程|条文|条款|规定|限值|阈值|标准值|施工|养护|修补|修复|维修|"
+    r"处治|处置|灌缝|摊铺|碾压|加固|改造|建议|应该|应当|必须|风险|等级",
+    re.IGNORECASE,
 )
 
 
@@ -188,7 +226,9 @@ class Qwen4Router(Compatible):
             "messages": [
                 {"role": "system", "content": (
                     "You are CycleTwin's read-only task router. Call exactly one provided function "
-                    "for the question. Never answer with free text; local tools decide quotes and values.")},
+                    "for the question. A question that only asks a general definition or principle "
+                    "must select knowledge so local retrieval runs first. Never answer with free text; "
+                    "local tools decide quotes and values.")},
                 {"role": "user", "content": content},
             ],
             "tools": qwen4_tools(),
@@ -255,6 +295,48 @@ class Qwen4Router(Compatible):
             return parsed
         except (KeyError, ValueError, TypeError, RecursionError, AttributeError):
             raise UnreliableObservation("invalid image observation response") from None
+
+    def general_explanation(self, question: str) -> str | None:
+        """Return a bounded concept-only explanation, or None for an ambiguous/refused request."""
+        body = {
+            "max_tokens": GENERAL_MAX_TOKENS,
+            "messages": [
+                {"role": "system", "content": GENERAL_SYSTEM},
+                {"role": "user", "content": question[:QWEN4_MAX_QUESTION_CHARS]},
+            ],
+            "response_format": {"type": "json_schema", "json_schema": {
+                "name": GENERAL_SCHEMA_NAME, "strict": True, "schema": GENERAL_SCHEMA}},
+        }
+        if self.disable_thinking:
+            body["chat_template_kwargs"] = {"enable_thinking": False}
+        response = self.post(body)
+        try:
+            choices = response.json()["choices"]
+            if not isinstance(choices, list) or len(choices) != 1:
+                raise ValueError
+            choice = choices[0]
+            message = choice["message"]
+            if (choice["finish_reason"] != "stop" or message["role"] != "assistant"
+                    or not isinstance(message["content"], str)):
+                raise ValueError
+            parsed = json.loads(message["content"])
+            if (not isinstance(parsed, dict) or set(parsed) != {"scope", "explanation"}
+                    or not isinstance(parsed["explanation"], str)):
+                raise ValueError
+            if parsed["scope"] == "refuse":
+                if parsed["explanation"] != "":
+                    raise ValueError
+                return None
+            if parsed["scope"] != "general":
+                raise ValueError
+            text = parsed["explanation"].strip()
+            if (not text or len(text) > GENERAL_MAX_CHARS
+                    or GENERAL_FORBIDDEN_OUTPUT.search(text)
+                    or re.search(r"[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]", text)):
+                raise ValueError
+            return text
+        except (KeyError, ValueError, TypeError, RecursionError, AttributeError):
+            raise GeneralExplanationRejected("invalid general explanation response") from None
 
 
 class MockRouter(Compatible):
