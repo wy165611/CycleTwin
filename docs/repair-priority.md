@@ -43,9 +43,9 @@
 - 候选无观测（`no_observations`）或无纳入观测（`no_included_observations`）；
 - 三项全部不可判定（`all_undeterminable`）或权重为正的指标有效分母为 0（`insufficient_evidence_<指标>`）；
 - 越线敏感性区间跨越 5% 群体判据（`crossing_rate_sensitivity_straddles_5pct`）；
-- 两个候选点估计不同但评分敏感性区间重叠，顺序无法稳健区分（`candidate_a/candidate_b:score_sensitivity_interval_overlap`）。
+- 两个候选的评分敏感性区间重叠，且并非双方区间都退化为同一个确定分数，顺序无法稳健区分（`candidate_a/candidate_b:score_sensitivity_interval_overlap`）。
 
-点估计或净宽损失相等的候选作为并列组输出，同一组共享 `rank`，组内 `candidate_ids` 按字典序稳定排序；并列只表示当前合成输入数值相等，不暗示真实优劣。净宽损失排序与行为风险排序相互独立；行为风险证据不足时仍可查看净宽损失对照，但不可把二者混为同一结论。
+净宽损失相等的候选作为并列组输出；行为风险中仅当双方评分敏感性区间都退化为同一个确定分数时才作为确定并列组输出，同一组共享 `rank`，组内 `candidate_ids` 按字典序稳定排序；点估计相同但任一区间未退化时仍按区间重叠返回“暂不能排序”。并列只表示当前合成输入数值相等，不暗示真实优劣。净宽损失排序与行为风险排序相互独立；行为风险证据不足时仍可查看净宽损失对照，但不可把二者混为同一结论。
 
 ## 合成示例与局限
 

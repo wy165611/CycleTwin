@@ -522,3 +522,64 @@ def test_agent_read_only_view_is_unwired_and_does_not_mutate():
         "synthetic-center", "synthetic-curb",
     ]
     assert "observations" not in json.dumps(view)
+
+
+def test_equal_point_scores_with_non_degenerate_interval_hold(tmp_path):
+    uncertain = (
+        [row(offset=0.3, crossing="no", slow=False),
+         row(offset=0.0, crossing="no", slow=False)]
+        + [row(offset=None, crossing="no", slow=False) for _ in range(8)]
+    )
+    determined = (
+        [row(offset=0.3, crossing="no", slow=False) for _ in range(5)]
+        + [row(offset=0.0, crossing="no", slow=False) for _ in range(5)]
+    )
+    output = run(
+        tmp_path,
+        batch(
+            [
+                candidate("synthetic-a", "center", uncertain),
+                candidate("synthetic-b", "curb", determined),
+            ],
+            weights={"crossing": 0.0, "offset": 1.0, "slowdown": 0.0},
+        ),
+    )
+    candidates = metrics_by_id(output)
+    first = candidates["synthetic-a"]["behavior"]
+    second = candidates["synthetic-b"]["behavior"]
+    assert first["metrics"]["crossing"]["numerator"] == 0
+    assert first["metrics"]["crossing"]["denominator"] == 10
+    assert first["metrics"]["crossing"]["unknown"] == 0
+    assert second["metrics"]["crossing"]["numerator"] == 0
+    assert second["metrics"]["crossing"]["denominator"] == 10
+    assert second["metrics"]["crossing"]["unknown"] == 0
+    assert first["metrics"]["offset"]["numerator"] == 1
+    assert first["metrics"]["offset"]["no"] == 1
+    assert first["metrics"]["offset"]["unknown"] == 8
+    assert first["metrics"]["offset"]["denominator"] == 2
+    assert first["metrics"]["offset"]["rate"] == pytest.approx(0.5)
+    assert first["metrics"]["offset"]["lower"] == pytest.approx(0.1)
+    assert first["metrics"]["offset"]["upper"] == pytest.approx(0.9)
+    assert first["score"] == pytest.approx(0.5)
+    assert first["score_sensitivity"] == pytest.approx({"lower": 0.1, "upper": 0.9})
+    assert second["metrics"]["offset"]["numerator"] == 5
+    assert second["metrics"]["offset"]["no"] == 5
+    assert second["metrics"]["offset"]["unknown"] == 0
+    assert second["metrics"]["offset"]["denominator"] == 10
+    assert second["metrics"]["offset"]["rate"] == pytest.approx(0.5)
+    assert second["metrics"]["offset"]["lower"] == pytest.approx(0.5)
+    assert second["metrics"]["offset"]["upper"] == pytest.approx(0.5)
+    assert second["score"] == pytest.approx(0.5)
+    assert second["score_sensitivity"] == pytest.approx({"lower": 0.5, "upper": 0.5})
+    ranking = output["rankings"]["behavior_risk"]
+    assert ranking["status"] == "hold"
+    assert ranking["label"] == "暂不能排序"
+    assert ranking["groups"] == []
+    assert ranking["hold_reasons"] == [
+        "synthetic-a/synthetic-b:score_sensitivity_interval_overlap"
+    ]
+    width = output["rankings"]["width_loss"]
+    assert width["status"] == "ranked"
+    assert [group["candidate_ids"] for group in width["groups"]] == [
+        ["synthetic-a"], ["synthetic-b"],
+    ]

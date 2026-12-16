@@ -265,7 +265,12 @@ def evaluate(request: BatchInput) -> dict:
     rankable = [item for item in exact if not item["hold_reasons"]]
     for first_index, first in enumerate(rankable):
         for second in rankable[first_index + 1:]:
-            if first["score"] == second["score"]:
+            certain_tie = (
+                first["score"] == second["score"]
+                and first["score_lower"] == first["score"] == first["score_upper"]
+                and second["score_lower"] == second["score"] == second["score_upper"]
+            )
+            if certain_tie:
                 continue
             separated = (
                 first["score_upper"] < second["score_lower"]
