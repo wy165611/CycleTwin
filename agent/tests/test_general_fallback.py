@@ -192,8 +192,8 @@ def test_general_fallback_uses_model_generated_text_and_limited_structure():
     assert "document" not in json.dumps(result, ensure_ascii=False)
     assert "http" not in json.dumps(result, ensure_ascii=False).lower()
 
-    classify, general = state["requests"]
-    assert "tools" in classify and "tools" not in general
+    general, = state["requests"]
+    assert is_general_body(general) and "tools" not in general
     assert set(general) == {"model", "temperature", "max_tokens", "messages",
                             "response_format", "chat_template_kwargs"}
     assert general["max_tokens"] == GENERAL_MAX_TOKENS
@@ -264,8 +264,7 @@ def test_invalid_or_refused_general_output_keeps_original_refusal(value):
     assert result["status"] == "no_evidence" and result["answer"] == "没有足够依据。"
     assert result["intent"] == "chat" and result["plan"] == [] and result["events"] == []
     assert "general_explanation" not in result
-    assert len(general_bodies(state)) == 1
-    assert len(state["requests"]) == 2
+    assert len(state["requests"]) == 1 and is_general_body(state["requests"][0])
 
 
 @pytest.mark.parametrize("explanation", (*LEAKED_GENERAL_FREE_TEXT, *OTHER_REJECTED_OUTPUTS))
@@ -499,7 +498,7 @@ def test_followup_after_general_uses_only_short_question_without_classifier_or_d
         "label": GENERAL_LABEL, "disclaimer": GENERAL_DISCLAIMER, "text": COLLAPSE_EXPLANATION}
     assert second["general_context"] == {"question": COLLAPSE_FOLLOWUP}
     assert "synthetic-road" not in json.dumps(second, ensure_ascii=False)
-    assert [("tools" in body) for body in state["requests"]] == [True, False, False]
+    assert len(state["requests"]) == len(general_bodies(state)) == 2
     context_body = state["requests"][-1]
     assert context_body["messages"][0]["content"] == GENERAL_SYSTEM
     prompt = context_body["messages"][1]["content"]
@@ -524,7 +523,7 @@ def test_contextual_followup_synonyms_skip_record_classifier(followup):
     assert second["status"] == "ok" and second["events"] == []
     assert second["answer"] == COLLAPSE_EXPLANATION
     assert second["general_explanation"]["text"] == COLLAPSE_EXPLANATION
-    assert [("tools" in body) for body in state["requests"]] == [True, False, False]
+    assert len(state["requests"]) == len(general_bodies(state)) == 2
 
 
 @pytest.mark.parametrize("selected", ["knowledge", "distress", "chat"])
@@ -641,7 +640,7 @@ def test_auto_contextual_followup_does_not_call_any_data_tool(monkeypatch):
     assert result["intent"] == "chat" and result["routing"] == "followup"
     assert result["status"] == "ok" and result["plan"] == [] and result["events"] == []
     assert result["answer"] == COLLAPSE_EXPLANATION
-    assert len(state["requests"]) == 3
+    assert len(state["requests"]) == len(general_bodies(state)) == 2
 
 
 def test_contextual_followup_never_bypasses_limits_image_or_record_permissions():
@@ -825,7 +824,7 @@ def test_http_ordinary_and_concept_answers_use_the_full_cited_session_trace_and_
              "chat_value": {"scope": "answer", "text": "好的，我记住了。"}}
     first_question = "你好，请记住这次合成对话的代号。\n" + "欢迎继续交流。" * 22 + "代号是紫杉青木。"
     tool_question = "巡检照片能用于骑行测速吗？"
-    older_reference = "用最开始说的代号当例子，坍塌是什么病害？"
+    older_reference = "请结合我最开始告诉你的代号，简短解释路面坍塌是什么病害。"
     with qwen_stub(state) as base, session(True) as ctx:
         router = router_for(base)
         with make_server(replace(ctx, router=router), 0, True) as server:
@@ -858,9 +857,17 @@ def test_http_ordinary_and_concept_answers_use_the_full_cited_session_trace_and_
                         (older_reference, is_general_body),
                         (COLLAPSE_FOLLOWUP, is_general_body),
                     ):
+                        before = len(state["requests"])
+                        if question == older_reference:
+                            # The real service returned an invalid classification for
+                            # this exact text. A clear concept must not ask it to route.
+                            state["tool"] = "unregistered_fixture_tool"
                         result = post(question)
-                        assert result["intent"] == "chat" and result["status"] == "ok"
+                        state["tool"] = "chat"
+                        assert result["intent"] == "chat" and result["status"] == "ok", result
                         assert result["plan"] == result["events"] == []
+                        if is_answer is is_general_body:
+                            assert len(state["requests"]) == before + 1
                         actual = state["requests"][-1]
                         assert is_answer(actual) and "tools" not in actual
                         assert first_question in [m["content"] for m in actual["messages"]]
@@ -1110,7 +1117,7 @@ def test_http_expired_or_forged_session_context_is_rejected_without_model_call()
             thread.join()
 
 
-def test_clear_concept_classifier_suggestion_cannot_trigger_knowledge_retrieval(monkeypatch):
+def test_clear_concept_skips_classifier_and_knowledge_retrieval(monkeypatch):
     from agent import core
 
     hit = []
@@ -1128,9 +1135,8 @@ def test_clear_concept_classifier_suggestion_cannot_trigger_knowledge_retrieval(
     assert result["intent"] == "chat" and result["routing"] == "model"
     assert result["plan"] == [] and result["events"] == [] and result["status"] == "ok"
     assert result["general_explanation"]["text"] == EXPLANATION
-    assert len(state["requests"]) == 2
-    assert "tools" in state["requests"][0] and is_general_body(state["requests"][1])
-    assert len(general_bodies(state)) == 1
+    general, = state["requests"]
+    assert is_general_body(general) and "tools" not in general
 
 
 @pytest.mark.parametrize("question", [
@@ -1177,7 +1183,7 @@ def test_context_near_full_warns_but_still_allows_the_turn(monkeypatch):
                 assert body["context"]["allowed"] is True
                 assert body["context"]["message"].startswith("上下文接近上限")
                 assert body["general_explanation"]["text"] == COLLAPSE_EXPLANATION
-                assert len(state["requests"]) == 2
+                assert len(state["requests"]) == 1 and is_general_body(state["requests"][0])
         finally:
             server.shutdown()
             server.server_close()

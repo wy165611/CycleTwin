@@ -546,17 +546,18 @@ def ask(ctx: Context, turn: Turn, history=None, last_tool=None):
             intent, routing = "chat", "followup"
         else:
             recent_question = None
-            try:
-                intent, routing = classify(ctx, turn, history)
-            except RejectedCall:
-                return dict(intent=None, routing="rejected", plan=[], events=[], status="error",
-                            answer="模型返回的工具请求无效，未执行任务。")
             if (turn.intent == "auto" and turn.image is None
                     and isinstance(ctx.router, Qwen4Router)
                     and general_concept_requested(turn.question)):
-                # A classifier suggestion must not turn a clear text-only concept
-                # question into evidence/data retrieval: it is answered directly.
-                intent = "chat"
+                # The existing concept guard excludes requests for evidence, data
+                # and images. Don't let a tool classifier reject a direct answer.
+                intent, routing = "chat", "model"
+            else:
+                try:
+                    intent, routing = classify(ctx, turn, history)
+                except RejectedCall:
+                    return dict(intent=None, routing="rejected", plan=[], events=[], status="error",
+                                answer="模型返回的工具请求无效，未执行任务。")
     if turn.intent == "auto" and turn.image is None and intent == "chat":
         if (isinstance(ctx.router, Qwen4Router)
                 and general_concept_requested(turn.question, recent_question)):
