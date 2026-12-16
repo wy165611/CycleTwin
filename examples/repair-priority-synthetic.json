@@ -1,0 +1,419 @@
+{
+  "schema_version": "0.1",
+  "source": "synthetic",
+  "weights": {
+    "crossing": 0.4,
+    "offset": 0.3,
+    "slowdown": 0.3
+  },
+  "candidates": [
+    {
+      "candidate_id": "synthetic-center",
+      "source": "synthetic",
+      "scenario_id": "synthetic-center-section",
+      "road": {
+        "schema_version": "0.1",
+        "road_id": "synthetic-road",
+        "frame_id": "synthetic-frame",
+        "axes": "s_forward_d_to_curb",
+        "source": "synthetic",
+        "source_id": "synthetic-center",
+        "scale": {
+          "grade": "B",
+          "unit": "m",
+          "calibration_id": "synthetic-map",
+          "basis": "synthetic planar coordinates only",
+          "error_bound_m": 0.1
+        },
+        "length": 6,
+        "width": 2.5
+      },
+      "distresses": [
+        {
+          "schema_version": "0.1",
+          "road_id": "synthetic-road",
+          "frame_id": "synthetic-frame",
+          "axes": "s_forward_d_to_curb",
+          "source": "synthetic",
+          "source_id": "synthetic-center",
+          "scale": {
+            "grade": "B",
+            "unit": "m",
+            "calibration_id": "synthetic-map",
+            "basis": "synthetic planar coordinates only",
+            "error_bound_m": 0.1
+          },
+          "distress_id": "synthetic-center-1",
+          "contour": [
+            [
+              2,
+              0.9
+            ],
+            [
+              4,
+              0.9
+            ],
+            [
+              4,
+              1.6
+            ],
+            [
+              2,
+              1.6
+            ]
+          ]
+        }
+      ],
+      "station_m": 3,
+      "observations": [
+        {
+          "source": "synthetic",
+          "upstream_free": "yes",
+          "offset_m": -0.3,
+          "crossing": "no",
+          "response": "riding",
+          "upstream": {
+            "method": "frames",
+            "speeds_mps": [
+              5,
+              5,
+              5
+            ]
+          },
+          "min_speed_mps": 4.5
+        },
+        {
+          "source": "synthetic",
+          "upstream_free": "yes",
+          "offset_m": 0.25,
+          "crossing": "no",
+          "response": "riding",
+          "upstream": {
+            "method": "gates",
+            "distance_m": 10,
+            "elapsed_s": 2
+          },
+          "min_speed_mps": 4.5
+        },
+        {
+          "source": "synthetic",
+          "upstream_free": "yes",
+          "offset_m": 0.0,
+          "crossing": "no",
+          "response": "riding",
+          "upstream": {
+            "method": "frames",
+            "speeds_mps": [
+              5,
+              5,
+              5
+            ]
+          },
+          "min_speed_mps": 4.5
+        },
+        {
+          "source": "synthetic",
+          "upstream_free": "yes",
+          "offset_m": 0.1,
+          "crossing": "no",
+          "response": "riding",
+          "upstream": {
+            "method": "frames",
+            "speeds_mps": [
+              5,
+              5,
+              5
+            ]
+          },
+          "min_speed_mps": 4.5
+        },
+        {
+          "source": "synthetic",
+          "upstream_free": "yes",
+          "offset_m": -0.1,
+          "crossing": "no",
+          "response": "riding",
+          "upstream": {
+            "method": "frames",
+            "speeds_mps": [
+              5,
+              5,
+              5
+            ]
+          },
+          "min_speed_mps": 4.5
+        },
+        {
+          "source": "synthetic",
+          "upstream_free": "yes",
+          "offset_m": 0.2,
+          "crossing": "no",
+          "response": "riding",
+          "upstream": {
+            "method": "frames",
+            "speeds_mps": [
+              5,
+              5,
+              5
+            ]
+          },
+          "min_speed_mps": 4.5
+        },
+        {
+          "source": "synthetic",
+          "upstream_free": "yes",
+          "offset_m": -0.2,
+          "crossing": "no",
+          "response": "riding",
+          "upstream": {
+            "method": "frames",
+            "speeds_mps": [
+              5,
+              5,
+              5
+            ]
+          },
+          "min_speed_mps": 4.5
+        },
+        {
+          "source": "synthetic",
+          "upstream_free": "yes",
+          "offset_m": 0.05,
+          "crossing": "no",
+          "response": "riding",
+          "upstream": {
+            "method": "frames",
+            "speeds_mps": [
+              5,
+              5,
+              5
+            ]
+          },
+          "min_speed_mps": 4.5
+        },
+        {
+          "source": "synthetic",
+          "upstream_free": "yes",
+          "offset_m": -0.05,
+          "crossing": "no",
+          "response": "riding",
+          "upstream": {
+            "method": "frames",
+            "speeds_mps": [
+              5,
+              5,
+              5
+            ]
+          },
+          "min_speed_mps": 4.5
+        },
+        {
+          "source": "synthetic",
+          "upstream_free": "yes",
+          "offset_m": 0.0,
+          "crossing": "no",
+          "response": "distress_push",
+          "upstream": null,
+          "min_speed_mps": null
+        }
+      ]
+    },
+    {
+      "candidate_id": "synthetic-curb",
+      "source": "synthetic",
+      "scenario_id": "synthetic-curb-section",
+      "road": {
+        "schema_version": "0.1",
+        "road_id": "synthetic-road",
+        "frame_id": "synthetic-frame",
+        "axes": "s_forward_d_to_curb",
+        "source": "synthetic",
+        "source_id": "synthetic-curb",
+        "scale": {
+          "grade": "B",
+          "unit": "m",
+          "calibration_id": "synthetic-map",
+          "basis": "synthetic planar coordinates only",
+          "error_bound_m": 0.1
+        },
+        "length": 6,
+        "width": 2.5
+      },
+      "distresses": [
+        {
+          "schema_version": "0.1",
+          "road_id": "synthetic-road",
+          "frame_id": "synthetic-frame",
+          "axes": "s_forward_d_to_curb",
+          "source": "synthetic",
+          "source_id": "synthetic-curb",
+          "scale": {
+            "grade": "B",
+            "unit": "m",
+            "calibration_id": "synthetic-map",
+            "basis": "synthetic planar coordinates only",
+            "error_bound_m": 0.1
+          },
+          "distress_id": "synthetic-curb-1",
+          "contour": [
+            [
+              2,
+              1.8
+            ],
+            [
+              4,
+              1.8
+            ],
+            [
+              4,
+              2.5
+            ],
+            [
+              2,
+              2.5
+            ]
+          ]
+        }
+      ],
+      "station_m": 3,
+      "observations": [
+        {
+          "source": "synthetic",
+          "upstream_free": "yes",
+          "offset_m": -0.6,
+          "crossing": "yes",
+          "response": "riding",
+          "upstream": {
+            "method": "frames",
+            "speeds_mps": [
+              5,
+              5,
+              5
+            ]
+          },
+          "min_speed_mps": 4.0
+        },
+        {
+          "source": "synthetic",
+          "upstream_free": "yes",
+          "offset_m": 0.5,
+          "crossing": "yes",
+          "response": "riding",
+          "upstream": {
+            "method": "frames",
+            "speeds_mps": [
+              5,
+              5,
+              5
+            ]
+          },
+          "min_speed_mps": 4.0
+        },
+        {
+          "source": "synthetic",
+          "upstream_free": "yes",
+          "offset_m": -0.4,
+          "crossing": "no",
+          "response": "distress_stop",
+          "upstream": null,
+          "min_speed_mps": null
+        },
+        {
+          "source": "synthetic",
+          "upstream_free": "yes",
+          "offset_m": 0.35,
+          "crossing": "no",
+          "response": "distress_stop",
+          "upstream": null,
+          "min_speed_mps": null
+        },
+        {
+          "source": "synthetic",
+          "upstream_free": "yes",
+          "offset_m": 0.3,
+          "crossing": "no",
+          "response": "distress_push",
+          "upstream": null,
+          "min_speed_mps": null
+        },
+        {
+          "source": "synthetic",
+          "upstream_free": "yes",
+          "offset_m": 0.25,
+          "crossing": "no",
+          "response": "riding",
+          "upstream": {
+            "method": "frames",
+            "speeds_mps": [
+              5,
+              5,
+              5
+            ]
+          },
+          "min_speed_mps": 4.0
+        },
+        {
+          "source": "synthetic",
+          "upstream_free": "yes",
+          "offset_m": 0.1,
+          "crossing": "no",
+          "response": "riding",
+          "upstream": {
+            "method": "frames",
+            "speeds_mps": [
+              5,
+              5,
+              5
+            ]
+          },
+          "min_speed_mps": 4.8
+        },
+        {
+          "source": "synthetic",
+          "upstream_free": "yes",
+          "offset_m": 0.0,
+          "crossing": "no",
+          "response": "riding",
+          "upstream": {
+            "method": "frames",
+            "speeds_mps": [
+              5,
+              5,
+              5
+            ]
+          },
+          "min_speed_mps": 4.8
+        },
+        {
+          "source": "synthetic",
+          "upstream_free": "yes",
+          "offset_m": -0.2,
+          "crossing": "no",
+          "response": "riding",
+          "upstream": {
+            "method": "frames",
+            "speeds_mps": [
+              5,
+              5,
+              5
+            ]
+          },
+          "min_speed_mps": 4.8
+        },
+        {
+          "source": "synthetic",
+          "upstream_free": "yes",
+          "offset_m": 0.2,
+          "crossing": "no",
+          "response": "riding",
+          "upstream": {
+            "method": "gates",
+            "distance_m": 10,
+            "elapsed_s": 2.5
+          },
+          "min_speed_mps": 3.8
+        }
+      ]
+    }
+  ]
+}
