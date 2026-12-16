@@ -14,6 +14,8 @@ from reportlab.pdfbase.cidfonts import UnicodeCIDFont
 from reportlab.pdfgen.canvas import Canvas
 
 from . import rag
+from .context_budget import measure_context
+from .conversation import SessionLimit, SessionStore
 from .core import Context, DATASET, Parameters, Turn, ask
 from .model import Compatible, MockRouter, Qwen4Router
 from .vision import MAX_IMAGE_B64
@@ -24,6 +26,20 @@ ASK_MAX_BYTES = 8192
 IMAGE_ASK_MAX_BYTES = MAX_IMAGE_B64 + 16384
 ASSETS = {"/": ("index.html", "text/html"), "/app.js": ("app.js", "text/javascript"),
           "/style.css": ("style.css", "text/css")}
+
+
+def with_turn_budget(context, turn_count, max_turns):
+    """Show the independent fixed turn limit before the next turn is rejected."""
+    near = turn_count * 5 >= max_turns * 4
+    reached = turn_count >= max_turns
+    message = context["message"]
+    if near:
+        detail = "已达" if reached else "接近"
+        notice = (f"本会话已用 {turn_count}/{max_turns} 轮，{detail}轮数上限。"
+                  "请点「新会话」继续，旧会话不会被清空。")
+        message = " ".join(part for part in (message, notice) if part)
+    return dict(context, turn_count=turn_count, max_turns=max_turns,
+                near_turn_limit=near, turn_limit_reached=reached, message=message)
 
 
 def demo(root):
@@ -87,7 +103,9 @@ def session(is_demo, mock_port=None, mock_timeout=2.0):
             ctx.library.close()
 
 
-def make_server(ctx, port, is_demo):
+def make_server(ctx, port, is_demo, conversations=None):
+    conversations = conversations or SessionStore()
+
     class Handler(BaseHTTPRequestHandler):
         def handle(self):
             try:
@@ -119,6 +137,12 @@ def make_server(ctx, port, is_demo):
             if self.path in ASSETS:
                 file, mime = ASSETS[self.path]
                 return self.send_body(200, (WEB / file).read_bytes(), mime)
+            if self.path.startswith("/session/"):
+                sid = self.path[len("/session/"):]
+                payload = self.session_payload(sid)
+                if payload is None:
+                    return self.send_body(404, {"error": "session_expired"})
+                return self.send_body(200, payload)
             if self.path == "/status":
                 docs = ctx.library.docs.values()
                 vision = isinstance(ctx.router, Qwen4Router)
@@ -132,11 +156,21 @@ def make_server(ctx, port, is_demo):
                     encoder="BGE-M3" if isinstance(ctx.library.encoder, rag.BGE) else "离线词项"))
             self.send_body(404, {"error": "not_found"})
 
+        def session_payload(self, sid):
+            snapshot = conversations.snapshot(sid)
+            if snapshot is None:
+                return None
+            history = conversations.history(sid)
+            snapshot["context"] = with_turn_budget(
+                measure_context(ctx.router, history, "", False),
+                snapshot["turn_count"], snapshot["max_turns"])
+            return snapshot
+
         def do_POST(self):
             if (not self.local() or self.headers.get("Origin") != "http://" + self.headers["Host"]
                     or self.headers.get_content_type() != "application/json"):
                 return self.send_body(403, {"error": "origin_or_type"})
-            if self.path != "/ask":
+            if self.path not in ("/ask", "/session", "/session/clear"):
                 return self.send_body(404, {"error": "not_found"})
             vision = isinstance(ctx.router, Qwen4Router)
             try:
@@ -144,18 +178,61 @@ def make_server(ctx, port, is_demo):
                 if not 0 < size <= (IMAGE_ASK_MAX_BYTES if vision else ASK_MAX_BYTES):
                     raise ValueError
                 request = json.loads(self.rfile.read(size), object_pairs_hook=unique_keys)
+                if not isinstance(request, dict):
+                    raise ValueError
+                if self.path == "/session":
+                    if request:
+                        raise ValueError
+                    try:
+                        sid = conversations.create()
+                    except SessionLimit:
+                        return self.send_body(409, {"error": "session_limit"})
+                    return self.send_body(200, self.session_payload(sid))
+                if self.path == "/session/clear":
+                    if set(request) != {"session_id"} or not isinstance(request["session_id"], str):
+                        raise ValueError
+                    conversations.clear(request["session_id"])
+                    try:
+                        sid = conversations.create()
+                    except SessionLimit:
+                        return self.send_body(409, {"error": "session_limit"})
+                    return self.send_body(200, self.session_payload(sid))
+                if "previous" in request or "general_context" in request:
+                    raise ValueError
+                sid = request.pop("session_id", None)
+                if sid is not None and not isinstance(sid, str):
+                    raise ValueError
                 turn = Turn.model_validate(request)
                 if turn.image is not None:
                     if not vision:
                         return self.send_body(400, {"error": "image_unavailable"})
                     if turn.intent not in ("auto", "image_observation"):
                         return self.send_body(400, {"error": "image_requires_auto"})
-            except (ValueError, RecursionError):
+            except (ValueError, TypeError, RecursionError):
                 return self.send_body(400, {"error": "invalid_turn"})
+            if sid is None:
+                try:
+                    sid = conversations.create()
+                except SessionLimit:
+                    return self.send_body(409, {"error": "session_limit"})
+            history = conversations.history(sid)
+            if history is None:
+                return self.send_body(404, {"error": "session_expired"})
+            last_tool = conversations.last_tool(sid)
+            budget = measure_context(ctx.router, history, turn.question, turn.image is not None)
+            context = with_turn_budget(budget, len(history), conversations.max_turns)
+            if not budget["allowed"]:
+                return self.send_body(409, dict(error="context_limit", context=context))
+            if not conversations.can_accept_turn(sid):
+                return self.send_body(409, {"error": "session_limit", "context": context,
+                                            "message": "会话轮数或内存已达上限，请点「新会话」开始新对话。"})
             try:
-                result = ask(ctx, turn)
+                result = ask(ctx, turn, history=history, last_tool=last_tool)
+                conversations.append(sid, turn.question, result, turn.dataset)
             except Exception:
                 return self.send_body(500, {"error": "request_failed"})
+            result = dict(result, session_id=sid, context=with_turn_budget(
+                budget, len(history) + 1, conversations.max_turns))
             self.send_body(200, result)
 
     return HTTPServer(("127.0.0.1", port), Handler)

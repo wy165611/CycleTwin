@@ -15,7 +15,8 @@ import pilot_stats
 import sections
 from .model import (INTENTS, Intent, Qwen4Router, Router, RejectedCall,
                     UnreliableObservation, OBSERVATION_LABELS, OBSERVATION_TEXTURE,
-                    OBSERVATION_VISIBILITY)
+                    OBSERVATION_VISIBILITY, GENERAL_CONTEXT_MAX_CHARS)
+from .conversation import model_history, safe_history_text
 from .rag import Library
 from .evidence import ASKED, compact, select
 from .vision import ImageInput
@@ -31,6 +32,74 @@ OBSERVE_REQUEST = re.compile(
     r"|不查询以前(?:的)?道路记录"
     r"|对看不清的内容请说看不清"
 )
+GENERAL_LABEL = "Qwen4 通用解释 · 未检索到依据"
+GENERAL_DISCLAIMER = "非规范引用"
+CLARIFY_ANSWER = "你是想了解通用概念，还是要查询具体路况或病害记录？"
+GENERAL_FOLLOWUP_MAX_CHARS = 120
+GENERAL_CONTEXT_BUDGET = 360
+PLAIN_CHAT = re.compile(
+    r"你好|您好|嗨|哈喽|hello|hi\b|hey\b|早上好|上午好|中午好|下午好|晚上好|"
+    r"晚安|早安|谢谢|多谢|感谢|辛苦了|再见|拜拜|在吗|你叫什么|你是谁|"
+    r"你能做什么|你会什么|很高兴认识你",
+    re.IGNORECASE,
+)
+AMBIGUOUS_ROAD_TOPIC = re.compile(
+    r"路|桥梁|隧道|边坡|挡墙|涵洞|沥青|水泥|混凝土|土石|病害|坑槽|车辙|裂缝|"
+    r"龟裂|坍塌|塌陷|唧泥|拥包|沉陷|翻浆|松散|泛油|磨光|剥落"
+)
+GENERAL_CUE = re.compile(
+    r"是什么|啥意思|是啥|什么叫|什么是|何谓|定义|概念|含义|指的是|是指|"
+    r"原理|机理|机制|成因|形成|为什么|为何|区别|差异|相同点|不同点|联系|分类|"
+    r"类型|种类|特征|特点|表现|作用|影响|危害|原因|因素|"
+    r"(?:请|麻烦)?(?:简要|简单)?(?:介绍|解释|说明|讲讲|说说|谈谈)(?:一下)?"
+)
+# This is only a cheap prefilter. The Qwen4 structured judgment makes the final
+# decision; a false positive here is never allowed to turn into an explanation.
+GENERAL_BLOCK = re.compile(
+    r"标准|规范|规程|条文|规定|条款|[0-9０-９]|"
+    r"限值|阈值|上限|下限|最大值|最小值|标准值|数值|取值|参数|指标|容许|允许|"
+    r"多少|几(?:毫米|厘米|分米|米|个|年|天|级|种|类)|多(?:厚|宽|深|高|大|长|重)|"
+    r"强度|压实度|厚度|宽度|深度|坡度|温度|配合比|配比|标号|"
+    r"施工|修补|修复|维修|养护|处置|处治|灌缝|摊铺|碾压|加固|改造|方案|工艺|工序|"
+    r"做法|措施|建议|步骤|流程|怎么(?:办|做|处理|修|补)|如何(?:做|处理|修|补)|"
+    r"应该(?:怎么|如何)|需不需要|要不要|能不能|能否|可不可以|是否应该|"
+    r"路段|国道|省道|县道|乡道|高速公路|高速|具体道路|哪条路|哪一段|桩号|里程|现场|"
+    r"路口|交叉口|桥梁|隧道|"
+    r"(?:某|这|那|该|哪)(?:条|段|个)?(?:路|路段|公路|道路)|本(?:条|段)?(?:路|路段|道路|公路)|"
+    r"等级|评级|评定|严重度|风险|事故|安全|寿命|承载力|可靠度|"
+    r"轨迹|数据|记录|表格|文件|数据库|授权|权限|查询|检索|调用|工具|统计|计算|"
+    r"给出|列出|告诉我|帮我|查一下|找一下|下载|导出|原始|上传|附件|"
+    r"图片|照片|图像|视频|影像|画面|巡检|测速|速度|越线|减速|骑行|镜头|无人机|观察|"
+    r"另外|顺便|同时|还要|再帮|除此之外|外加|并且|以及"
+)
+_RECORD_REQUEST = re.compile(
+    r"查询|查找|查一下|查一查|查查|检索|调阅|调取|查看|列出|罗列|统计|汇总|"
+    r"报告|记录|数据|表格|清单|明细|哪(?:条|段|个|些)?路|路段|桩号|里程|"
+    r"数据集|授权|权限|现场|实际路况|真实路况"
+)
+_CITATION_REQUEST = re.compile(
+    r"出处|来源|引用|引自|原文|文献|资料|页码|第\s*[0-9０-９一二三四五六七八九十零〇两]+\s*页|"
+    r"谁说的|有(?:没有|什么)?依据|依据(?:是什么|在哪)|证据"
+)
+_FOLLOWUP_START = re.compile(
+    r"^\s*(?:那么|那|这|它|其|还有|另外|但|可是|不过|然而|而且|所以|既然|如果|要是|换成)"
+)
+_FOLLOWUP_END = re.compile(r"(?:呢|吗|呀|啊|吧|嘛)\s*[？?。.!！]*\s*$")
+_FOLLOWUP_WORD = re.compile(
+    r"也(?:会|能|有|是|算|叫|属|可以|可能|这样|一样|常见|存在)|"
+    r"还(?:会|能|有|是|算|可以|存在)|"
+    r"又(?:会|是|有|要|怎么|怎样)|同样|一样|照这样|这种情况|这种|那个|这个|"
+    r"但是|可是|不过|然而|而且|所以|仍然|依然"
+)
+_GENERIC_TOPIC_GRAMS = frozenset({
+    "什么", "是什", "么是", "怎么", "如何", "为何", "哪个", "哪些", "可以", "是否",
+    "这个", "那个", "这样", "那样", "一下", "一种", "有哪", "是怎", "怎样", "么样",
+    "定义", "概念", "原理", "成因", "原因", "区别", "差异", "联系", "分类", "类型",
+    "种类", "特征", "特点", "表现", "作用", "影响", "危害", "因素", "路面", "道路",
+    "公路", "病害", "说明", "解释", "介绍", "请问", "知道", "一个", "还有", "但是",
+    "可是", "不过", "然后", "如果", "因为", "所以", "问题", "我们", "你们", "它们",
+    "就是", "主要", "一般", "通常", "么病",
+})
 STANDARD_TERMS = ("条文", "规范", "标准")
 _STANDARD = r"(?:条文|规范|标准)"
 _STANDARD_GROUP = (_STANDARD + r"(?:\s*(?:或者|或|以及|还有|和|及|与|、|/)\s*" +
@@ -89,10 +158,16 @@ class Previous(BaseModel):
     intent: Intent | Literal["image_observation"]
 
 
+class GeneralContext(BaseModel):
+    model_config = ConfigDict(extra="forbid", strict=True, str_strip_whitespace=True)
+    question: str = Field(min_length=1, max_length=GENERAL_CONTEXT_MAX_CHARS)
+
+
 class Turn(Previous):
     previous: Previous | None = None
     intent: Intent | Literal["auto", "image_observation"] = "auto"
     image: ImageInput | None = None
+    general_context: GeneralContext | None = None
 
 
 class Parameters(BaseModel):
@@ -191,6 +266,11 @@ def standard_requested(question):
     return any(word in remaining for word in STANDARD_TERMS)
 
 
+def citation_requested(question):
+    """An explicit source/quote lookup must still go through the evidence guard."""
+    return bool(_CITATION_REQUEST.search(question))
+
+
 def _explicit_speed_stats_request(question):
     """A direct request to compute speed, even with a polite '可以吗' tail."""
     measure = re.search(_SPEED_MEASURE, question)
@@ -223,6 +303,89 @@ def reliable_observation(data):
             and data["continuous_crack"] in OBSERVATION_LABELS)
 
 
+def _topic_grams(text):
+    for run in re.findall(r"[A-Za-z0-9]{2,}|[\u3400-\u4dbf\u4e00-\u9fff]+", text.lower()):
+        if run.isascii():
+            yield run
+            continue
+        for i in range(len(run) - 1):
+            gram = run[i:i + 2]
+            if gram not in _GENERIC_TOPIC_GRAMS:
+                yield gram
+
+
+def _context_followup_relevant(question, recent_question):
+    if not recent_question:
+        return False
+    if _FOLLOWUP_START.search(question) or _FOLLOWUP_END.search(question) or _FOLLOWUP_WORD.search(question):
+        return True
+    haystack = question.lower()
+    return any(gram in haystack for gram in _topic_grams(recent_question))
+
+
+def general_followup_requested(question, recent_question):
+    """A short, safe follow-up to a recent general explanation; never data access."""
+    if (not recent_question or len(question) > GENERAL_FOLLOWUP_MAX_CHARS
+            or not _context_followup_relevant(question, recent_question)):
+        return False
+    if GENERAL_BLOCK.search(question) or _RECORD_REQUEST.search(question):
+        return False
+    if citation_requested(question):
+        return False
+    if observation_requested(question) or standard_requested(question):
+        return False
+    return not speed_method_requested(question)
+
+
+def general_concept_requested(question, recent_question=None):
+    """Only a text-only, single, general concept/principle request may reach the gate."""
+    if GENERAL_BLOCK.search(question) or _RECORD_REQUEST.search(question):
+        return False
+    if citation_requested(question):
+        return False
+    if observation_requested(question) or standard_requested(question):
+        return False
+    if speed_method_requested(question):
+        return False
+    return bool(GENERAL_CUE.search(question)
+                or general_followup_requested(question, recent_question))
+
+
+def recent_general_question(turn, history=None):
+    """Return only the short question from a successful last turn; no results or metadata."""
+    context = turn.general_context
+    if (turn.intent != "auto" or turn.image is not None or turn.previous is not None
+            or turn.question in ("再查一次", "重复上次")):
+        return None
+    if context is None and history:
+        last = history[-1]
+        if (isinstance(last, dict) and last.get("kind") == "chat"
+                and last.get("general") is True):
+            question = last.get("question")
+            if safe_history_text(question) and len(question) <= GENERAL_CONTEXT_MAX_CHARS:
+                context = GeneralContext(question=question)
+    if context is None:
+        return None
+    return context.question
+
+
+def recent_general_answer(history, question):
+    """Return only the answer matching the latest short general chat turn."""
+    if not history:
+        return None
+    last = history[-1]
+    if (isinstance(last, dict) and last.get("kind") == "chat"
+            and last.get("general") is True and last.get("question") == question
+            and isinstance(last.get("answer"), str) and last["answer"]):
+        return last["answer"]
+    return None
+
+
+def _clarify_result():
+    return dict(intent="knowledge", routing="clarify", plan=[], events=[], status="no_evidence",
+                answer=CLARIFY_ANSWER)
+
+
 def observe_image(ctx, turn):
     if not isinstance(ctx.router, Qwen4Router):
         return Result(status="unavailable", data={"reason": "observation_disabled"})
@@ -253,12 +416,14 @@ def observe_image(ctx, turn):
     })
 
 
-def classify(ctx, turn):
+def classify(ctx, turn, history=None):
     if turn.intent == "image_observation":
         return "image_observation", "explicit"
     if turn.intent != "auto":
         return turn.intent, "explicit"
     if standard_requested(turn.question):
+        return "knowledge", "rules"
+    if isinstance(ctx.router, Qwen4Router) and citation_requested(turn.question):
         return "knowledge", "rules"
     if speed_method_requested(turn.question):
         return "knowledge", "rules"
@@ -268,8 +433,12 @@ def classify(ctx, turn):
         try:
             if turn.image is not None:
                 selected = ctx.router.classify(turn.question, turn.image.uri())
+            elif isinstance(ctx.router, Qwen4Router):
+                selected = ctx.router.classify(turn.question, history=model_history(history))
             else:
                 selected = ctx.router.classify(turn.question)
+            if selected == "chat":
+                return "chat", "model"
             return INTENTS.validate_python(selected), "model"
         except RejectedCall:
             raise
@@ -350,18 +519,99 @@ def draft(steps):
     return Result(status="ok", data={"text": "\n".join(lines)})
 
 
-def ask(ctx: Context, turn: Turn):
+def ask(ctx: Context, turn: Turn, history=None, last_tool=None):
+    history = list(history or ())
     prior = turn.previous
+    if (prior is None and last_tool is not None and turn.intent == "auto"
+            and turn.image is None):
+        try:
+            prior = Previous.model_validate(last_tool)
+        except (ValueError, TypeError):
+            prior = None
+    recent_question = None
+    recent_answer = None
+    contextual = False
     if (turn.intent == "auto" and turn.image is None and turn.question in ("再查一次", "重复上次")
             and prior and prior.dataset == turn.dataset):
         intent, routing = prior.intent, "context"
         turn = turn.model_copy(update={"question": prior.question})
     else:
+        candidate_context = recent_general_question(turn, history)
+        if (candidate_context
+                and len(turn.question) + len(candidate_context) <= GENERAL_CONTEXT_BUDGET):
+            recent_question = candidate_context
+        if recent_question and general_followup_requested(turn.question, recent_question):
+            contextual = True
+            recent_answer = recent_general_answer(history, recent_question)
+            intent, routing = "chat", "followup"
+        else:
+            recent_question = None
+            if (turn.intent == "auto" and turn.image is None
+                    and isinstance(ctx.router, Qwen4Router)
+                    and general_concept_requested(turn.question)):
+                # The existing concept guard excludes requests for evidence, data
+                # and images. Don't let a tool classifier reject a direct answer.
+                intent, routing = "chat", "model"
+            else:
+                try:
+                    intent, routing = classify(ctx, turn, history)
+                except RejectedCall:
+                    return dict(intent=None, routing="rejected", plan=[], events=[], status="error",
+                                answer="模型返回的工具请求无效，未执行任务。")
+    if turn.intent == "auto" and turn.image is None and intent == "chat":
+        if (isinstance(ctx.router, Qwen4Router)
+                and general_concept_requested(turn.question, recent_question)):
+            try:
+                explanation = ctx.router.general_explanation(
+                    turn.question, context=recent_question if contextual else None,
+                    context_answer=recent_answer if contextual else None,
+                    history=model_history(history))
+            except Exception:
+                explanation = None
+            if explanation is None:
+                return dict(intent="chat", routing=routing, plan=[], events=[],
+                            status="no_evidence", answer="没有足够依据。")
+            result = dict(
+                intent="chat", routing=routing, plan=[], events=[], status="ok",
+                answer=explanation,
+                general_explanation={
+                    "label": GENERAL_LABEL, "disclaimer": GENERAL_DISCLAIMER,
+                    "text": explanation,
+                },
+            )
+            if len(turn.question) <= GENERAL_CONTEXT_MAX_CHARS:
+                result["general_context"] = {"question": turn.question}
+            return result
+        blocked = (GENERAL_BLOCK.search(turn.question)
+                   or _RECORD_REQUEST.search(turn.question)
+                   or citation_requested(turn.question)
+                   or observation_requested(turn.question)
+                   or standard_requested(turn.question)
+                   or speed_method_requested(turn.question))
+        if blocked:
+            return _clarify_result()
+        # A bare road statement or term such as “水泥路坍塌” is ambiguous without
+        # context: ask whether the user means the concept or a road record. Ordinary
+        # chat on another topic is still answered directly.
+        if (turn.question in ("再查一次", "重复上次")
+                or (AMBIGUOUS_ROAD_TOPIC.search(turn.question)
+                    and not PLAIN_CHAT.search(turn.question))):
+            return _clarify_result()
         try:
-            intent, routing = classify(ctx, turn)
-        except RejectedCall:
-            return dict(intent=None, routing="rejected", plan=[], events=[], status="error",
-                        answer="模型返回的工具请求无效，未执行任务。")
+            answer = ctx.router.chat(turn.question, history=model_history(history))
+        except Exception:
+            answer = None
+        if answer is None:
+            return _clarify_result()
+        return dict(intent="chat", routing=routing, plan=[], events=[],
+                    status="ok", answer=answer)
+    if (not contextual and turn.intent == "auto" and turn.image is None
+            and intent == "distress" and routing == "model"
+            and not _RECORD_REQUEST.search(turn.question)):
+        if general_concept_requested(turn.question):
+            intent = "knowledge"
+        else:
+            return _clarify_result()
     plan = ["knowledge", "distress", "cycling", "draft"] if intent == "draft" else [intent]
     if len(plan) > MAX_STEPS:
         raise ValueError("step limit")
@@ -376,6 +626,10 @@ def ask(ctx: Context, turn: Turn):
                 result = Result(status="unavailable", data={"reason": "select_authorized_dataset"})
             else:
                 result = TOOLS[key](ctx, turn)
+            if key == "knowledge" and contextual and result.status != "ok":
+                followup_turn = turn.model_copy(
+                    update={"question": turn.question + " " + recent_question})
+                result = TOOLS["knowledge"](ctx, followup_turn)
         except FileNotFoundError:
             result = Result(status="unavailable", data={"reason": "missing_input"})
         except Exception:
@@ -391,6 +645,38 @@ def ask(ctx: Context, turn: Turn):
             routing = "model_unavailable"
         else:
             routing = "explicit" if turn.intent == "image_observation" else "rules"
+    general = None
+    answer = summarize(intent, steps[intent])
+    if (intent == "knowledge" and routing in ("model", "explicit")
+            and steps["knowledge"].status == "no_evidence"
+            and turn.image is None and general_concept_requested(turn.question, recent_question)
+            and isinstance(ctx.router, Qwen4Router)):
+        try:
+            explanation = ctx.router.general_explanation(
+                turn.question, context=recent_question if contextual else None,
+                context_answer=recent_answer if contextual else None,
+                history=model_history(history))
+        except Exception:
+            explanation = None
+        if explanation:
+            general = {"label": GENERAL_LABEL, "disclaimer": GENERAL_DISCLAIMER,
+                       "text": explanation}
+            answer = explanation
+    if (not general and intent == "knowledge" and routing == "model"
+            and turn.intent == "auto" and turn.image is None
+            and steps["knowledge"].status == "no_evidence"
+            and not general_concept_requested(turn.question, recent_question)
+            and not _RECORD_REQUEST.search(turn.question)
+            and not standard_requested(turn.question)
+            and not observation_requested(turn.question)
+            and not speed_method_requested(turn.question)):
+        routing = "clarify"
+        answer = CLARIFY_ANSWER
     events = [dict(tool=k, **v.model_dump(mode="json")) for k, v in steps.items()]
-    return dict(intent=intent, routing=routing, plan=plan, events=events,
-                answer=summarize(intent, steps[intent]), status=steps[intent].status)
+    result = dict(intent=intent, routing=routing, plan=plan, events=events,
+                  answer=answer, status=steps[intent].status)
+    if general:
+        result["general_explanation"] = general
+        if len(turn.question) <= GENERAL_CONTEXT_MAX_CHARS:
+            result["general_context"] = {"question": turn.question}
+    return result
