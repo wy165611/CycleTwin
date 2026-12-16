@@ -119,6 +119,36 @@ class RejectedCall(ValueError):
     """No local task may run on an invalid function proposal."""
 
 
+class UnreliableObservation(ValueError):
+    """The model did not return a valid bounded image observation."""
+
+
+OBSERVATION_LABELS = ("疑似可见裂纹", "未见明显裂纹", "无法判断")
+OBSERVATION_SCHEMA = {
+    "type": "object",
+    "properties": {
+        "visible_texture": {"type": "string"},
+        "crack_status": {"type": "string", "enum": list(OBSERVATION_LABELS)},
+    },
+    "required": ["visible_texture", "crack_status"],
+    "additionalProperties": False,
+}
+OBSERVATION_SYSTEM = (
+    "你是 CycleTwin 的图片观察辅助（不是检测或量测）。只根据当前图片输出中文 JSON，字段 "
+    "visible_texture、crack_status。\n"
+    "- visible_texture：用中文描述可见路表纹理；看不清就写“看不清”。\n"
+    "- crack_status 只能选：疑似可见裂纹 / 未见明显裂纹 / 无法判断。\n"
+    "- crack_status 判定：\n"
+    "  * 图片呈现道路/路面（包括合成的灰色路面、颗粒纹理或道路示意图）且可见连续深色裂纹线 "
+    "-> 疑似可见裂纹；\n"
+    "  * 图片呈现道路/路面且未见明显连续裂纹 -> 未见明显裂纹；\n"
+    "  * 图片严重模糊、是彩色色块/文字/人物等非道路内容、或无法辨认路表 -> 无法判断，"
+    "并明确写看不清。\n"
+    "- 不要因为图片是合成图或示意图就判为无法判断；只要可见路面纹理或裂纹就按可见内容判断。\n"
+    "- 不查询道路记录；不估算宽度/深度/长度等尺寸；不输出严重度、风险、施工或养护结论。"
+)
+
+
 def qwen4_tools():
     return [{"type": "function", "function": {
         "name": name, "description": TOOL_DESCRIPTIONS[name], "strict": True,
@@ -181,6 +211,43 @@ class Qwen4Router(Compatible):
             return INTENTS.validate_python(function["name"])
         except (KeyError, ValueError, TypeError, RecursionError, AttributeError):
             raise RejectedCall("invalid tool proposal") from None
+
+    def observe(self, question: str, image: str) -> dict:
+        if not isinstance(image, str) or not image.startswith("data:image/"):
+            raise UnreliableObservation("missing image")
+        body = {
+            "max_tokens": 220,
+            "messages": [
+                {"role": "system", "content": OBSERVATION_SYSTEM},
+                {"role": "user", "content": [
+                    {"type": "text", "text": question[:QWEN4_MAX_QUESTION_CHARS]},
+                    {"type": "image_url", "image_url": {"url": image}},
+                ]},
+            ],
+            "response_format": {"type": "json_schema", "json_schema": {
+                "name": "image_observation", "strict": True, "schema": OBSERVATION_SCHEMA}},
+        }
+        if self.disable_thinking:
+            body["chat_template_kwargs"] = {"enable_thinking": False}
+        response = self.post(body)
+        try:
+            choices = response.json()["choices"]
+            if not isinstance(choices, list) or len(choices) != 1:
+                raise ValueError
+            message = choices[0]["message"]
+            if message["role"] != "assistant":
+                raise ValueError
+            parsed = json.loads(message["content"])
+            if not isinstance(parsed, dict) or set(parsed) != {"visible_texture", "crack_status"}:
+                raise ValueError
+            texture = parsed["visible_texture"]
+            status = parsed["crack_status"]
+            if (not isinstance(texture, str) or not texture.strip() or len(texture) > 300
+                    or status not in OBSERVATION_LABELS):
+                raise ValueError
+            return {"visible_texture": texture.strip(), "crack_status": status}
+        except (KeyError, ValueError, TypeError, RecursionError, AttributeError):
+            raise UnreliableObservation("invalid image observation response") from None
 
 
 class MockRouter(Compatible):

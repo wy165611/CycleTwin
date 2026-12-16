@@ -35,6 +35,7 @@ p{margin:5px 0 16px;color:var(--dim)}
 article{margin:14px 0 32px}
 article strong,blockquote b{color:var(--mint)}
 .answer,blockquote{white-space:pre-wrap;margin:10px 0}
+.observation{display:inline-block;margin:0 0 6px;padding:2px 9px;border:1px solid #3d6172;border-radius:999px;color:#9fe8d5;font-size:12px}
 blockquote{border-left:3px solid var(--mint);padding:12px 16px;background:#112630}
 blockquote small{display:block;white-space:normal;color:var(--dim)}
 pre{white-space:pre-wrap;overflow-wrap:anywhere;font:13px/1.6 monospace;padding:12px;background:#07111b}

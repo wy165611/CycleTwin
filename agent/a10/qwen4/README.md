@@ -77,5 +77,52 @@ ct-venv/bin/python -m pytest -q agent/tests
 
 - 未尝试可选 32K 上下文（16K 已满足且峰值有 2394 MiB 余量）。
 - 100 tok/s 仅为目标；实测约 70–98 tok/s 随 MTP 档位与题目变化，MTP 1 单次吞吐较高但按“逐档试并保留最后通过档”保留 MTP 3。
-- 前端未跑完整无头浏览器自动化（本机未安装 Playwright/Chromium 驱动）；已完成 JS 语法检查、HTML/JS 资产检查与后端 HTTP 边界测试。
+- 初始部署阶段未安装 Playwright；FIX1 已用本机 Chrome CDP 完成真实浏览器核对（见下节）。
 - 未合并任何 PR、未切换用户默认入口；等待 Dot 验收。
+
+## CT-Q4-A10-01-FIX1：图片观察修补（2026-12-16）
+
+仅补产品可见图片观察结果；未重启/切换现有 A10 Qwen4 服务（PID 131420，`127.0.0.1:8770`，MTP/显存配置不变），不改生产入口、网络或系统。脱敏实测见 [results_fix1.json](results_fix1.json) 与 [browser_result_fix1.json](browser_result_fix1.json)。
+
+### 实现
+
+- 新增图片观察意图 `image_observation`：网页增加明确的「图片观察」入口与选项，固定问法也可直接走自然语言检测；同一句自然问法“只根据这张图描述可见的路表纹理和是否有连续裂纹；对看不清的内容请说看不清，不查询以前的道路记录，不估算宽度深度”自动识别为图片观察，不再要求旧路段工具 `tool_calls`，不会报“模型返回的工具请求无效”。
+- `Qwen4Router.observe()` 通过回环 `/v1/chat/completions` 的 `response_format` JSON Schema（`visible_texture`、`crack_status` 三选一 `疑似可见裂纹 / 未见明显裂纹 / 无法判断`）获取受约束结果；只发送当前图片与问题，不查询数据库/RAG，不执行路段工具。
+- 输出固定标注「图片观察（不是检测或量测）」，并校验拒绝量测数值（宽/深/长度等）及严重度、风险、施工结论；模型未收到图、超时、服务失败或输出不可靠时返回诚实的 `unavailable` 文案，不伪造观察结果也不回退为道路记录/文献。
+- 保留默认离线、既有规范检索/只读工具与引用/数据权限守卫；C3 同义问题加“请检索本地文献：”前缀的现有证据匹配误拒未修改，原问法（通过，第 2 页原文）与前缀同义问法（`no_evidence`）分开记录。
+
+### 实测（真实 A10 Qwen4，合成图与临时数据）
+
+- 自然问法仅换图（同一问题，图内无文字标签）：裂纹图 → `疑似可见裂纹`（`matches=true`）；无裂纹图 → `未见明显裂纹`（`matches=true`）；模糊图 → `无法判断`；彩色非道路图 → `无法判断`。两图结果对应，回答均含「图片观察（不是检测或量测）」且无引用/记录、无工具请求无效。均匀纯灰无纹理图保守返回 `无法判断`（看不清）。
+- 显式 UI 意图 `image_observation` + 模糊图 → `无法判断`；缺少图片 → `unavailable` 诚实提示“模型未收到图片，未生成观察结果”；错误密钥服务失败 → `unavailable`，不编造视觉标签、无引用回退。
+- 边界拒绝（全部 HTTP 400）：远程 URL 图片结构、额外 URL 字段、多图数组、错误魔数、类型不符、超限尺寸、超限请求体和超限图片。
+- 正常路径回归：文本病害/骑行仍走真实 `tool_calls` 并由本地数据决定数值；C3 原问法（图片+工具）仍返回本地 PDF 第 2 页「连续视频」引用；离线默认仍拒绝图片且 `model_enabled=false`；错误密钥/不可达服务既有回退不变。
+- 浏览器：本机 Google Chrome 159.0.8154.60 headless（CDP）经临时 localhost SSH 转发访问远程临时合成演示应用（测试后关闭），**11 / 11** 项通过：UI 初始化/图片观察入口/非图片类型客户端拒绝/裂纹图与无裂纹图自然问法结果对应/图片发送后清空/显式 UI 模糊与非道路/本地规范检索第 2 页/移动宽度 360px。证据见 [browser_result_fix1.json](browser_result_fix1.json) 与 `browser_check.mjs`。
+- 回归：本地 macOS `pytest -q agent/tests` → **106 passed**；远程 Linux 隔离 venv → **106 passed**；阶段三验证测试 20 passed + 20 subtests。
+
+### 复跑命令
+
+```bash
+# 1) 应用回归（本地或远程隔离 venv）
+python -m pytest -q agent/tests              # 106 passed
+
+# 2) 真机应用联测（远程 dsw-a10，读取受限密钥文件不打印）
+ct-venv/bin/python agent/a10/qwen4/verify_live.py \
+  --key-file /mnt/workspace/qwen4-35b-a3b/run/api_key \
+  --base-url http://127.0.0.1:8770/v1 --out logs/verify_live_fix1.json
+
+# 3) 真实浏览器核对（临时合成演示应用 + 本地 Chrome headless；结束后清理）
+#    远程启动临时应用（勿与生产端口冲突）：
+ct-venv/bin/python agent/a10/qwen4/browser_serve.py \
+  --key-file /mnt/workspace/qwen4-35b-a3b/run/api_key --port 8781
+#    本地经既有 SSH 建立临时回环转发：ssh -N -L 127.0.0.1:8781:127.0.0.1:8781 dsw-a10
+#    本地生成合成图（verify_live.synthetic_images）并用 Chrome CDP 跑 browser_check.mjs：
+node agent/a10/qwen4/browser_check.mjs <synthetic-image-dir> browser_result.json
+```
+
+### 已知边界
+
+- 本修补仅针对当前上传图片的可见描述；不是检测、量测、严重度、风险或施工结论。
+- 纯均匀灰色、无可辨认路表纹理的合成图会保守判为「无法判断」；验证用有/无裂纹合成图带颗粒纹理且图内无标签。
+- C3 的“请检索本地文献：”前缀同义问法仍受既有本地证据匹配限制返回 `no_evidence`，本轮按要求未改匹配规则。
+- 远程没有可用浏览器；浏览器验证使用本机 Chrome 经临时 localhost 转发访问远程临时应用，不新增公网端口或修改网络/系统配置。

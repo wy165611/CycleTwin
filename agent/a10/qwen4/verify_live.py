@@ -7,9 +7,11 @@ servers on ephemeral loopback ports, checks fixed cases, and never prints the ke
 import argparse
 import base64
 import http.client
+import io
 import json
 import os
 from pathlib import Path
+import random
 import shutil
 import stat
 import struct
@@ -19,6 +21,8 @@ import threading
 import time
 import zlib
 from dataclasses import replace
+
+from PIL import Image, ImageDraw, ImageFilter
 
 ROOT = Path(__file__).resolve().parents[3]
 if str(ROOT) not in sys.path:
@@ -64,6 +68,12 @@ def png_base64(width, height, pixel):
     return base64.b64encode(png).decode("ascii")
 
 
+def png_b64(img):
+    buf = io.BytesIO()
+    img.save(buf, format="PNG")
+    return base64.b64encode(buf.getvalue()).decode("ascii")
+
+
 def synthetic_images():
     def square(color):
         return lambda x, y: color if 70 <= x <= 190 and 70 <= y <= 190 else (245, 245, 245)
@@ -75,12 +85,49 @@ def synthetic_images():
             return (130, 130, 130)
         return pixel
 
-    return {
+    images = {
         "red": png_base64(256, 256, square((220, 30, 30))),
         "blue": png_base64(256, 256, square((30, 60, 220))),
         "crack": png_base64(256, 256, crack(True)),
         "clean": png_base64(256, 256, crack(False)),
     }
+
+    def road(has_crack, blur=0):
+        rnd = random.Random(7)
+        width = height = 320
+        canvas = Image.new("L", (width, height), 120)
+        pixels = canvas.load()
+        for y in range(height):
+            for x in range(width):
+                pixels[x, y] = max(0, min(255, 115 + rnd.randrange(-28, 29)
+                                          + int(8 * ((x + y) % 40) / 40)))
+        img = canvas.filter(ImageFilter.GaussianBlur(0.7)).convert("RGB")
+        draw = ImageDraw.Draw(img)
+        for _ in range(18):
+            x, y = rnd.randrange(width), rnd.randrange(height)
+            radius = rnd.randrange(6, 24)
+            draw.ellipse((x - radius, y - radius, x + radius, y + radius),
+                         outline=(95, 95, 95), width=1)
+        if has_crack:
+            pts = [(160, 3), (150, 45), (170, 80), (145, 120), (175, 160),
+                   (148, 200), (168, 245), (156, 316)]
+            draw.line(pts, fill=(18, 18, 18), width=8, joint="curve")
+            draw.line(pts, fill=(30, 30, 30), width=3, joint="curve")
+        if blur:
+            img = img.filter(ImageFilter.GaussianBlur(blur))
+        return png_b64(img)
+
+    images["road_crack"] = road(True)
+    images["road_clean"] = road(False)
+    images["road_blur"] = road(True, 18)
+    nonroad = Image.new("RGB", (320, 320), (245, 245, 245))
+    draw = ImageDraw.Draw(nonroad)
+    for x in range(0, 320, 40):
+        for y in range(0, 320, 40):
+            draw.rectangle((x, y, x + 39, y + 39),
+                           fill=((x * 5) % 255, (y * 7) % 255, ((x + y) * 3) % 255))
+    images["nonroad"] = png_b64(nonroad)
+    return images
 
 
 def write_synthetic_pdf(path):
@@ -99,15 +146,18 @@ class Client:
         self.port = port
         self.origin = f"http://127.0.0.1:{port}"
 
-    def request(self, method, path, payload=None, timeout=90):
+    def request(self, method, path, payload=None, timeout=90, headers=None):
         conn = http.client.HTTPConnection("127.0.0.1", self.port, timeout=timeout)
         try:
             body = None
-            headers = {"Origin": self.origin}
+            request_headers = {"Origin": self.origin} | (headers or {})
             if payload is not None:
-                body = json.dumps(payload, ensure_ascii=False).encode("utf-8")
-                headers["Content-Type"] = "application/json"
-            conn.request(method, path, body, headers)
+                if isinstance(payload, bytes):
+                    body = payload
+                else:
+                    body = json.dumps(payload, ensure_ascii=False).encode("utf-8")
+                request_headers.setdefault("Content-Type", "application/json")
+            conn.request(method, path, body, request_headers)
             response = conn.getresponse()
             raw = response.read()
             try:
@@ -185,8 +235,10 @@ def main():
                     vision_enabled=status.get("vision_enabled"), documents=status.get("documents"))
                 st, _, html = client.request("GET", "/")
                 st_js, _, js = client.request("GET", "/app.js")
-                results["assets"] = dict(html_ok=st == 200 and b'id="image"' in html,
-                    js_ok=st_js == 200 and b"IMAGE_MAX_BYTES" in js and b"readImage" in js)
+                results["assets"] = dict(
+                    html_ok=st == 200 and b'id="image"' in html,
+                    js_ok=st_js == 200 and b"IMAGE_MAX_BYTES" in js and b"readImage" in js
+                    and b"image_observation" in js and "图片观察 · 不是检测或量测".encode() in js)
 
                 # C1 text distress: true tool_calls from Qwen4, values from local synthetic data
                 st, result, raw = client.request("POST", "/ask", {
@@ -224,6 +276,18 @@ def main():
                     sha=bool(ref.get("sha256")), image_echoed=images["blue"] in raw.decode("utf-8", "replace"),
                     key_leak=key in raw.decode("utf-8", "replace"))
 
+                # C3b same synonym question with prefix: record known existing false reject, do not change matcher
+                st, result, raw = client.request("POST", "/ask", {
+                    "question": "请检索本地文献：巡检照片能用于骑行测速吗？",
+                    "dataset": "demo", "intent": "auto",
+                    "image": {"media_type": "image/png", "data": images["blue"]}})
+                refs = (event(result).get("data") or {}).get("citations") or []
+                results["cases"]["C3b_prefixed_synonym_known_reject"] = dict(
+                    http=st, routing=result.get("routing"), intent=result.get("intent"),
+                    status=result.get("status"), page=(refs[0].get("page") if refs else None),
+                    known_existing_evidence_limit=True, matcher_changed=False,
+                    key_leak=key in raw.decode("utf-8", "replace"))
+
                 # C4 image + tools: Qwen4 tool_calls selects distress; local data decides count/id
                 st, result, raw = client.request("POST", "/ask", {
                     "question": "这是一张合成道路病害图片，请调用合适工具查询这条合成道路的病害记录。",
@@ -237,6 +301,76 @@ def main():
                     image_echoed=images["crack"] in raw.decode("utf-8", "replace"),
                     key_leak=key in raw.decode("utf-8", "replace"))
 
+                # C9 image observation: same sentence, only image differs (no labels in pixels)
+                obs_q = ("只根据这张图描述可见的路表纹理和是否有连续裂纹；对看不清的内容请说看不清，"
+                         "不查询以前的道路记录，不估算宽度深度")
+                observation = {}
+                for name, img_key, expected in (
+                        ("crack", "road_crack", "疑似可见裂纹"),
+                        ("clean", "road_clean", "未见明显裂纹"),
+                        ("blur", "road_blur", "无法判断"),
+                        ("nonroad", "nonroad", "无法判断")):
+                    st, result, raw = client.request("POST", "/ask", {
+                        "question": obs_q, "dataset": "demo", "intent": "auto",
+                        "image": {"media_type": "image/png", "data": images[img_key]}})
+                    ev = event(result)
+                    data = ev.get("data") or {}
+                    answer = result.get("answer") or ""
+                    observation[name] = dict(
+                        http=st, routing=result.get("routing"), intent=result.get("intent"),
+                        status=result.get("status"), plan=result.get("plan"),
+                        crack_status=data.get("crack_status"), expected=expected,
+                        matches=result.get("intent") == "image_observation"
+                        and data.get("crack_status") == expected
+                        and result.get("routing") == "model" and result.get("status") == "ok",
+                        answer_has_label=("图片观察" in answer and "不是检测或量测" in answer),
+                        answer_has_status=(expected in answer),
+                        no_citations=("citations" not in data and "records" not in data),
+                        no_tool_rejection=("工具请求无效" not in answer),
+                        image_echoed=images[img_key] in raw.decode("utf-8", "replace"),
+                        key_leak=key in raw.decode("utf-8", "replace"),
+                        answer=(answer[:220] if name in ("crack", "clean") else answer[:160]))
+                results["cases"]["C9_image_observation"] = observation
+
+                # C10 explicit observation intent through UI option / API field
+                st, result, raw = client.request("POST", "/ask", {
+                    "question": "只看当前上传照片", "dataset": "demo", "intent": "image_observation",
+                    "image": {"media_type": "image/png", "data": images["road_blur"]}})
+                answer = result.get("answer") or ""
+                results["cases"]["C10_explicit_observation_intent"] = dict(
+                    http=st, routing=result.get("routing"), intent=result.get("intent"),
+                    status=result.get("status"),
+                    crack_status=(event(result).get("data") or {}).get("crack_status"),
+                    answer_has_label=("图片观察" in answer and "不是检测或量测" in answer))
+
+                # C11 explicit observation without image: honest message, no fabricated result
+                st, result, raw = client.request("POST", "/ask", {
+                    "question": "只看当前上传照片", "intent": "image_observation"})
+                answer = result.get("answer") or ""
+                results["cases"]["C11_observation_missing_image"] = dict(
+                    http=st, intent=result.get("intent"), status=result.get("status"),
+                    routing=result.get("routing"),
+                    honest_message=("未生成观察结果" in answer and "模型未收到图片" in answer),
+                    no_tool_rejection=("工具请求无效" not in answer))
+
+                # C12 observation with failed auth: honest failure, no RAG/database fallback
+                wrong_router = Qwen4Router(base_url=args.base_url, model="ct-qwen4-candidate",
+                                           api_key="wrong-key-" + "x" * 32, timeout=10, disable_thinking=True)
+                with Running(replace(ctx, router=wrong_router), False) as failed_obs:
+                    st, result, raw = failed_obs.request("POST", "/ask", {
+                        "question": obs_q, "dataset": "demo", "intent": "auto",
+                        "image": {"media_type": "image/png", "data": images["road_crack"]}})
+                    answer = result.get("answer") or ""
+                    results["cases"]["C12_observation_failure_no_fabrication"] = dict(
+                        http=st, intent=result.get("intent"), status=result.get("status"),
+                        routing=result.get("routing"),
+                        honest_message=("未生成观察结果" in answer
+                                        and "不会用道路记录或本地文献代替" in answer),
+                        no_fabricated_label=(not any(label in answer for label in (
+                            "疑似可见裂纹", "未见明显裂纹", "无法判断"))),
+                        no_tool_rejection=("工具请求无效" not in answer),
+                        no_citations=("citations" not in json.dumps(result)))
+
                 # C5 validation boundaries
                 bad_checks = {}
                 bad_checks["explicit_intent"] = client.request("POST", "/ask", {
@@ -249,6 +383,18 @@ def main():
                                                     "url": "https://example.invalid/a.png"}})[0]
                 bad_checks["list_image"] = client.request("POST", "/ask", {
                     "question": "巡检照片", "image": [{"media_type": "image/png", "data": images["blue"]}]})[0]
+                bad_checks["observation_remote_url"] = client.request("POST", "/ask", {
+                    "question": obs_q,
+                    "image": {"type": "image_url", "image_url": {"url": "https://example.invalid/a.png"}}})[0]
+                bad_checks["observation_multiple_images"] = client.request("POST", "/ask", {
+                    "question": obs_q, "image": [
+                        {"media_type": "image/png", "data": images["road_crack"]},
+                        {"media_type": "image/png", "data": images["road_clean"]}]})[0]
+                bad_checks["oversized_body"] = client.request("POST", "/ask", b"x", headers={
+                    "Content-Type": "application/json", "Content-Length": "6000000"})[0]
+                bad_checks["observation_oversize_image"] = client.request("POST", "/ask", {
+                    "question": obs_q, "image": {"media_type": "image/png",
+                                                 "data": "A" * 5595000}})[0]
                 results["cases"]["C5_bounds"] = bad_checks
 
                 # C6 fallback: wrong key triggers 401 from the real loopback service -> local rules

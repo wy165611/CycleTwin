@@ -148,7 +148,7 @@ def make_server(ctx, port, is_demo):
                 if turn.image is not None:
                     if not vision:
                         return self.send_body(400, {"error": "image_unavailable"})
-                    if turn.intent != "auto":
+                    if turn.intent not in ("auto", "image_observation"):
                         return self.send_body(400, {"error": "image_requires_auto"})
             except (ValueError, RecursionError):
                 return self.send_body(400, {"error": "invalid_turn"})

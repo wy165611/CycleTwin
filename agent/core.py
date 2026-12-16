@@ -5,6 +5,7 @@ import json
 from itertools import chain
 import os
 from pathlib import Path
+import re
 import stat
 from typing import Annotated, Literal
 
@@ -12,7 +13,8 @@ from pydantic import BaseModel, ConfigDict, Field, TypeAdapter
 
 import pilot_stats
 import sections
-from .model import INTENTS, Intent, Router, RejectedCall
+from .model import (INTENTS, Intent, Qwen4Router, Router, RejectedCall,
+                    UnreliableObservation, OBSERVATION_LABELS)
 from .rag import Library
 from .evidence import ASKED, compact, select
 from .vision import ImageInput
@@ -20,18 +22,35 @@ from .vision import ImageInput
 Dataset = Annotated[str, Field(pattern=r"^[A-Za-z0-9][A-Za-z0-9_-]{0,47}$")]
 DATASET = TypeAdapter(Dataset)
 MAX_STEPS = 4
+OBSERVE_REQUEST = re.compile(
+    r"只(?:根据|看|依据|基于).{0,12}(?:图|图片|照片)"
+    r"|只(?:看|观察)(?:当前|上传|这张|这).{0,8}(?:图|图片|照片)"
+    r"|图片观察"
+    r"|描述.{0,12}(?:路表|路面|纹理|裂纹)"
+    r"|不查询以前(?:的)?道路记录"
+    r"|对看不清的内容请说看不清"
+)
+DIMENSION = re.compile(
+    r"(?:宽度|深度|长度|宽|深|长)\s*(?:约|大约|为|是|达|有|约计|估计|约)?\s*\d"
+    r"|(?<![A-Za-z0-9])\d+(?:\.\d+)?\s*(?:mm|cm|km|m(?![A-Za-z])|毫米|厘米|公分|米|英寸)"
+)
+CONCLUSION = re.compile(
+    r"严重度|严重等级|严重程度|风险等级|风险较高|高风险|低风险|施工建议|施工方案|维修建议|养护建议"
+    r"|维修方案|养护方案|建议(?:施工|维修|养护|处置|处理|修复)|需要(?:施工|维修|养护|修复)"
+    r"|应(?:施工|维修|养护|修复)"
+)
 
 
 class Previous(BaseModel):
     model_config = ConfigDict(extra="forbid", strict=True, str_strip_whitespace=True)
     question: str = Field(min_length=1, max_length=500)
     dataset: Dataset | None = None
-    intent: Intent
+    intent: Intent | Literal["image_observation"]
 
 
 class Turn(Previous):
     previous: Previous | None = None
-    intent: Intent | Literal["auto"] = "auto"
+    intent: Intent | Literal["auto", "image_observation"] = "auto"
     image: ImageInput | None = None
 
 
@@ -118,9 +137,51 @@ TOOLS = {"knowledge": retrieve, "distress": distress, "cycling": cycling,
          "risk": reserved, "simulation": reserved, "optimization": reserved}
 
 
+def observation_requested(question):
+    return bool(OBSERVE_REQUEST.search(question))
+
+
+def reliable_observation(data):
+    if not isinstance(data, dict) or set(data) != {"visible_texture", "crack_status"}:
+        return False
+    texture, status = data["visible_texture"], data["crack_status"]
+    if not isinstance(texture, str):
+        return False
+    texture = texture.strip()
+    if not texture or len(texture) > 300 or status not in OBSERVATION_LABELS:
+        return False
+    if DIMENSION.search(texture) or CONCLUSION.search(texture):
+        return False
+    return True
+
+
+def observe_image(ctx, turn):
+    if not isinstance(ctx.router, Qwen4Router):
+        return Result(status="unavailable", data={"reason": "observation_disabled"})
+    if turn.image is None:
+        return Result(status="unavailable", data={"reason": "image_missing"})
+    try:
+        observation = ctx.router.observe(turn.question, turn.image.uri())
+    except UnreliableObservation:
+        return Result(status="unavailable", data={"reason": "observation_unreliable"})
+    except Exception:
+        return Result(status="unavailable", data={"reason": "observation_unavailable"})
+    if not reliable_observation(observation):
+        return Result(status="unavailable", data={"reason": "observation_unreliable"})
+    return Result(status="ok", data={
+        "visible_texture": observation["visible_texture"].strip(),
+        "crack_status": observation["crack_status"],
+        "notice": "图片观察（不是检测或量测）",
+    })
+
+
 def classify(ctx, turn):
+    if turn.intent == "image_observation":
+        return "image_observation", "explicit"
     if turn.intent != "auto":
         return turn.intent, "explicit"
+    if observation_requested(turn.question):
+        return "image_observation", "model" if isinstance(ctx.router, Qwen4Router) else "rules"
     if ASKED.search(compact(turn.question)) or any(w in turn.question for w in ("条文", "规范", "标准")):
         return "knowledge", "rules"
     if ctx.router:
@@ -147,6 +208,21 @@ def classify(ctx, turn):
 
 
 def summarize(name, result):
+    if name == "image_observation":
+        if result.status == "ok":
+            data = result.data
+            return (
+                f"图片观察（不是检测或量测）：{data['crack_status']}\n"
+                f"可见描述：{data['visible_texture']}\n"
+                "说明：仅基于当前上传图片的可见内容，不查询道路记录或本地文献，"
+                "不估算宽度/深度，不给出严重度、风险或施工结论。"
+            )
+        return {
+            "image_missing": "图片观察需要先上传一张当前图片；模型未收到图片，未生成观察结果。",
+            "observation_disabled": "当前未启用 Qwen4 图片观察模式，未生成观察结果。",
+            "observation_unavailable": "图片观察服务不可用或超时，未生成观察结果；不会用道路记录或本地文献代替图片观察。",
+            "observation_unreliable": "模型返回的图片观察结果不可靠，未生成观察结果。",
+        }.get(result.data.get("reason"), "图片观察未能完成，未生成观察结果。")
     if name == "knowledge" and result.status == "no_evidence":
         message = "没有足够依据。"
         if result.data["reason"] in ("body_required", "commentary"):
@@ -204,7 +280,9 @@ def ask(ctx: Context, turn: Turn):
     steps = {}
     for key in plan:
         try:
-            if key == "draft":
+            if key == "image_observation":
+                result = observe_image(ctx, turn)
+            elif key == "draft":
                 result = draft(steps)
             elif key in ("distress", "cycling") and turn.dataset not in ctx.allowed:
                 result = Result(status="unavailable", data={"reason": "select_authorized_dataset"})
@@ -215,6 +293,16 @@ def ask(ctx: Context, turn: Turn):
         except Exception:
             result = Result(status="error")
         steps[key] = result
+    if intent == "image_observation":
+        observation = steps["image_observation"]
+        if observation.status == "ok":
+            routing = "model"
+        elif observation.data.get("reason") == "image_missing":
+            routing = "explicit" if turn.intent == "image_observation" else "rules"
+        elif isinstance(ctx.router, Qwen4Router):
+            routing = "model_unavailable"
+        else:
+            routing = "explicit" if turn.intent == "image_observation" else "rules"
     events = [dict(tool=k, **v.model_dump(mode="json")) for k, v in steps.items()]
     return dict(intent=intent, routing=routing, plan=plan, events=events,
                 answer=summarize(intent, steps[intent]), status=steps[intent].status)

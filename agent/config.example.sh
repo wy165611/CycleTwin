@@ -22,6 +22,8 @@ export CT_TIMEOUT=30
 #   CT_MODEL=ct-qwen4-candidate
 # Qwen4 mode requires a fixed loopback http://127.0.0.1:PORT/v1 URL and accepts
 # at most one PNG/JPEG/WebP image (<=4 MiB, max side 2048) per auto-mode request.
+# Image observation is available via the explicit "图片观察" UI entry or the same
+# natural-language image-only prompt; it is not detection or measurement.
 # Never write the API key into this file. Export CT_API_KEY from a restricted
 # (0600) file read inside the server process, or from a secret manager, only
 # when CT_ENABLE_MODEL=1. The key is never sent to the page or written to logs.
