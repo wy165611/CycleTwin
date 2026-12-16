@@ -4,7 +4,7 @@
 
 CT-Q4-GENERAL-FALLBACK-01（FIX3：普通追问承接上一轮通用解释，有据仍引用；Qwen4 受约束生成短解释并在本地校验）的无依据通用解释验收、实测数与未验证边界见 [general-fallback.md](general-fallback.md)。
 
-CT-Q4-MULTITURN-01（服务端有界多轮会话、Qwen4 直接短答、普通轮零工具与 16K 上下文预算）的实测与边界见 [multiturn.md](multiturn.md)，页面截图见 [multiturn.png](multiturn.png)；FIX1（完整安全聊天轨迹保留到上下文预算）见 [multiturn-fix1.md](multiturn-fix1.md)；FIX3 的 [general-fallback.md](general-fallback.md) 为之前基线报告。
+CT-Q4-MULTITURN-01（服务端有界多轮会话、Qwen4 直接短答、普通轮零工具与 16K 上下文预算）的实测与边界见 [multiturn.md](multiturn.md)，页面截图见 [multiturn.png](multiturn.png)。FIX1 保留完整安全聊天轨迹；[FIX2](multiturn-fix2.md) 让专业概念解释共享同一轨迹和预算，并提前提示固定轮数上限。[general-fallback.md](general-fallback.md) 为之前基线报告。
 
 ## 当前状态（2026-12-16）
 

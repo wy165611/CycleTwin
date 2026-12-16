@@ -16,7 +16,7 @@ import sections
 from .model import (INTENTS, Intent, Qwen4Router, Router, RejectedCall,
                     UnreliableObservation, OBSERVATION_LABELS, OBSERVATION_TEXTURE,
                     OBSERVATION_VISIBILITY, GENERAL_CONTEXT_MAX_CHARS)
-from .conversation import model_history
+from .conversation import model_history, safe_history_text
 from .rag import Library
 from .evidence import ASKED, compact, select
 from .vision import ImageInput
@@ -362,8 +362,7 @@ def recent_general_question(turn, history=None):
         if (isinstance(last, dict) and last.get("kind") == "chat"
                 and last.get("general") is True):
             question = last.get("question")
-            if (isinstance(question, str)
-                    and 1 <= len(question) <= GENERAL_CONTEXT_MAX_CHARS):
+            if safe_history_text(question) and len(question) <= GENERAL_CONTEXT_MAX_CHARS:
                 context = GeneralContext(question=question)
     if context is None:
         return None
@@ -564,7 +563,8 @@ def ask(ctx: Context, turn: Turn, history=None, last_tool=None):
             try:
                 explanation = ctx.router.general_explanation(
                     turn.question, context=recent_question if contextual else None,
-                    context_answer=recent_answer if contextual else None)
+                    context_answer=recent_answer if contextual else None,
+                    history=model_history(history))
             except Exception:
                 explanation = None
             if explanation is None:
@@ -651,11 +651,10 @@ def ask(ctx: Context, turn: Turn, history=None, last_tool=None):
             and turn.image is None and general_concept_requested(turn.question, recent_question)
             and isinstance(ctx.router, Qwen4Router)):
         try:
-            if contextual:
-                explanation = ctx.router.general_explanation(
-                    turn.question, context=recent_question, context_answer=recent_answer)
-            else:
-                explanation = ctx.router.general_explanation(turn.question)
+            explanation = ctx.router.general_explanation(
+                turn.question, context=recent_question if contextual else None,
+                context_answer=recent_answer if contextual else None,
+                history=model_history(history))
         except Exception:
             explanation = None
         if explanation:

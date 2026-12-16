@@ -7,12 +7,12 @@ is presented as exact.
 """
 import json
 
-from .conversation import model_history
+from .conversation import model_history, safe_history_text
 from .model import (
-    CHAT_MAX_TOKENS, CHAT_SCHEMA, CHAT_SCHEMA_NAME, CHAT_SYSTEM, CLASSIFY_SYSTEM,
-    GENERAL_SCHEMA, GENERAL_SCHEMA_NAME, GENERAL_SYSTEM, OBSERVATION_SCHEMA,
-    OBSERVATION_SYSTEM, QWEN4_MAX_QUESTION_CHARS, QWEN4_MAX_TOKENS, Qwen4Router,
-    general_prompt_parts, qwen4_tools,
+    CHAT_MAX_TOKENS, CLASSIFY_SYSTEM, GENERAL_CONTEXT_MAX_CHARS,
+    OBSERVATION_SCHEMA, OBSERVATION_SYSTEM, QWEN4_MAX_QUESTION_CHARS,
+    QWEN4_MAX_TOKENS, Qwen4Router, chat_request_body, general_request_body,
+    qwen4_tools,
 )
 
 CONTEXT_WINDOW_TOKENS = 16384
@@ -36,42 +36,34 @@ def _history_messages(history):
     return model_history(history)
 
 
-def _probe_bodies(history, question, has_image):
+def _probe_bodies(history, question, has_image, *, disable_thinking=True, classify_thinking=True):
     past = _history_messages(history)
     prompt = question[:QWEN4_MAX_QUESTION_CHARS]
-    general_prompt = prompt
-    if history:
-        last = history[-1]
-        if (isinstance(last, dict) and last.get("kind") == "chat"
-                and last.get("general") is True
-                and isinstance(last.get("question"), str)
-                and isinstance(last.get("answer"), str)):
-            # The contextual explanation includes the short prior Q&A as
-            # untrusted context. Count it here as well when estimating.
-            general_prompt, _ = general_prompt_parts(
-                question, last["question"], last["answer"])
+    general_body, _ = general_request_body(question, past, disable_thinking=disable_thinking)
+    classify_body = {
+        "max_tokens": QWEN4_MAX_TOKENS,
+        "messages": [{"role": "system", "content": CLASSIFY_SYSTEM}, *past,
+                     {"role": "user", "content": prompt}],
+        "tools": qwen4_tools(), "tool_choice": "required", "parallel_tool_calls": False,
+    }
+    if not classify_thinking:
+        classify_body["chat_template_kwargs"] = {"enable_thinking": False}
     result = [
-        {
-            "max_tokens": CHAT_MAX_TOKENS,
-            "messages": [{"role": "system", "content": CHAT_SYSTEM}, *past,
-                         {"role": "user", "content": prompt}],
-            "response_format": {"type": "json_schema", "json_schema": {
-                "name": CHAT_SCHEMA_NAME, "strict": True, "schema": CHAT_SCHEMA}},
-        },
-        {
-            "max_tokens": QWEN4_MAX_TOKENS,
-            "messages": [{"role": "system", "content": CLASSIFY_SYSTEM}, *past,
-                         {"role": "user", "content": prompt}],
-            "tools": qwen4_tools(), "tool_choice": "required", "parallel_tool_calls": False,
-        },
-        {
-            "max_tokens": 320,
-            "messages": [{"role": "system", "content": GENERAL_SYSTEM},
-                         {"role": "user", "content": general_prompt}],
-            "response_format": {"type": "json_schema", "json_schema": {
-                "name": GENERAL_SCHEMA_NAME, "strict": True, "schema": GENERAL_SCHEMA}},
-        },
+        chat_request_body(question, past, disable_thinking=disable_thinking),
+        classify_body,
+        general_body,
     ]
+    if history and not has_image:
+        last = history[-1]
+        if (isinstance(last, dict) and last.get("kind") == "chat" and last.get("general") is True
+                and safe_history_text(last.get("question"))
+                and len(last["question"]) <= GENERAL_CONTEXT_MAX_CHARS
+                and safe_history_text(last.get("answer"))):
+            contextual_body, _ = general_request_body(
+                question, past, context=last["question"], context_answer=last["answer"],
+                disable_thinking=disable_thinking)
+            if contextual_body != general_body:
+                result.append(contextual_body)
     if has_image:
         result.append({
             "max_tokens": 220,
@@ -90,7 +82,10 @@ def _probe_bodies(history, question, has_image):
 
 def measure_context(router, history, question, has_image=False):
     """Return a conservative used-token estimate, including the upcoming turn."""
-    bodies = [_serialize(body) for body in _probe_bodies(history, question, has_image)]
+    kwargs = ({"disable_thinking": router.disable_thinking,
+               "classify_thinking": router.classify_thinking}
+              if isinstance(router, Qwen4Router) else {})
+    bodies = [_serialize(body) for body in _probe_bodies(history, question, has_image, **kwargs)]
     counts = []
     source = "conservative_estimate"
     if isinstance(router, Qwen4Router):

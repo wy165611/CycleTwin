@@ -28,6 +28,20 @@ ASSETS = {"/": ("index.html", "text/html"), "/app.js": ("app.js", "text/javascri
           "/style.css": ("style.css", "text/css")}
 
 
+def with_turn_budget(context, turn_count, max_turns):
+    """Show the independent fixed turn limit before the next turn is rejected."""
+    near = turn_count * 5 >= max_turns * 4
+    reached = turn_count >= max_turns
+    message = context["message"]
+    if near:
+        detail = "已达" if reached else "接近"
+        notice = (f"本会话已用 {turn_count}/{max_turns} 轮，{detail}轮数上限。"
+                  "请点「新会话」继续，旧会话不会被清空。")
+        message = " ".join(part for part in (message, notice) if part)
+    return dict(context, turn_count=turn_count, max_turns=max_turns,
+                near_turn_limit=near, turn_limit_reached=reached, message=message)
+
+
 def demo(root):
     examples = WEB.parents[1] / "examples"
     shutil.copyfile(examples / "central.json", root / "demo.road.json")
@@ -147,7 +161,9 @@ def make_server(ctx, port, is_demo, conversations=None):
             if snapshot is None:
                 return None
             history = conversations.history(sid)
-            snapshot["context"] = measure_context(ctx.router, history, "", False)
+            snapshot["context"] = with_turn_budget(
+                measure_context(ctx.router, history, "", False),
+                snapshot["turn_count"], snapshot["max_turns"])
             return snapshot
 
         def do_POST(self):
@@ -204,17 +220,19 @@ def make_server(ctx, port, is_demo, conversations=None):
                 return self.send_body(404, {"error": "session_expired"})
             last_tool = conversations.last_tool(sid)
             budget = measure_context(ctx.router, history, turn.question, turn.image is not None)
+            context = with_turn_budget(budget, len(history), conversations.max_turns)
             if not budget["allowed"]:
-                return self.send_body(409, dict(error="context_limit", context=budget))
+                return self.send_body(409, dict(error="context_limit", context=context))
             if not conversations.can_accept_turn(sid):
-                return self.send_body(409, {"error": "session_limit",
+                return self.send_body(409, {"error": "session_limit", "context": context,
                                             "message": "会话轮数或内存已达上限，请点「新会话」开始新对话。"})
             try:
                 result = ask(ctx, turn, history=history, last_tool=last_tool)
                 conversations.append(sid, turn.question, result, turn.dataset)
             except Exception:
                 return self.send_body(500, {"error": "request_failed"})
-            result = dict(result, session_id=sid, context=budget)
+            result = dict(result, session_id=sid, context=with_turn_budget(
+                budget, len(history) + 1, conversations.max_turns))
             self.send_body(200, result)
 
     return HTTPServer(("127.0.0.1", port), Handler)

@@ -789,7 +789,7 @@ def test_model_history_does_not_truncate_long_questions_or_old_chat_rounds():
     assert safe[1] == {"role": "assistant", "content": "第一轮完整回答。"}
     assert safe[-1] == {"role": "assistant", "content": "第18轮完整回答"}
     probes = _probe_bodies(history, "当前追问", False)
-    for body in probes[:2]:
+    for body in probes[:3]:
         messages = body["messages"]
         assert messages[1:-1] == safe
         assert messages[1]["content"] == long_question
@@ -798,19 +798,131 @@ def test_model_history_does_not_truncate_long_questions_or_old_chat_rounds():
 
 def test_context_budget_uses_the_exact_general_prompt_with_short_context():
     from agent.context_budget import measure_context
-    from agent.model import general_prompt_parts
+    from agent.conversation import model_history
 
     last = {"question": COLLAPSE_QUESTION, "answer": COLLAPSE_EXPLANATION,
             "kind": "chat", "general": True}
-    state = {}
+    state = {"value": COLLAPSE_VALUE}
     with qwen_stub(state) as base:
-        measure_context(router_for(base), [last], COLLAPSE_FOLLOWUP, False)
-    assert len(state["tokenize_requests"]) == 3
-    expected, _ = general_prompt_parts(
-        COLLAPSE_FOLLOWUP, COLLAPSE_QUESTION, COLLAPSE_EXPLANATION)
-    probe = json.loads(state["tokenize_requests"][2]["content"])
-    assert probe["messages"][1]["content"] == expected
-    assert "最近一轮成功通用解释的短问答" in expected
+        router = router_for(base)
+        measure_context(router, [last], COLLAPSE_FOLLOWUP, False)
+        assert router.general_explanation(
+            COLLAPSE_FOLLOWUP, context=COLLAPSE_QUESTION, context_answer=COLLAPSE_EXPLANATION,
+            history=model_history([last])) == COLLAPSE_EXPLANATION
+    probes = [json.loads(entry["content"]) for entry in state["tokenize_requests"]]
+    actual = state["requests"][0]
+    assert {k: v for k, v in actual.items() if k not in ("model", "temperature")} in probes
+    assert actual["messages"][1:-1] == model_history([last])
+    current = actual["messages"][-1]["content"]
+    assert COLLAPSE_FOLLOWUP in current and "承接历史" in current
+    assert COLLAPSE_QUESTION not in current and COLLAPSE_EXPLANATION not in current
+
+
+def test_http_ordinary_and_concept_answers_use_the_full_cited_session_trace_and_budget():
+    from agent.conversation import HISTORY_BOUNDARY
+
+    state = {"tool": "chat", "value": COLLAPSE_VALUE,
+             "chat_value": {"scope": "answer", "text": "好的，我记住了。"}}
+    first_question = "你好，请记住这次合成对话的代号。\n" + "欢迎继续交流。" * 22 + "代号是紫杉青木。"
+    tool_question = "巡检照片能用于骑行测速吗？"
+    older_reference = "用最开始说的代号当例子，坍塌是什么病害？"
+    with qwen_stub(state) as base, session(True) as ctx:
+        router = router_for(base)
+        with make_server(replace(ctx, router=router), 0, True) as server:
+            thread = Thread(target=server.serve_forever, args=(0.02,), daemon=True)
+            thread.start()
+            url = f"http://127.0.0.1:{server.server_port}"
+            try:
+                with httpx.Client(base_url=url, headers={"Origin": url},
+                                  trust_env=False, timeout=10) as client:
+                    sid = client.post("/session", json={}).json()["session_id"]
+
+                    def post(question):
+                        state["tokenize_requests"].clear()
+                        response = client.post("/ask", json={
+                            "question": question, "dataset": "demo", "session_id": sid,
+                        })
+                        assert response.status_code == 200, response.text
+                        return response.json()
+
+                    assert len(first_question) > 120 and post(first_question)["status"] == "ok"
+                    assert post("我们也可以先聊别的话题。")["status"] == "ok"
+                    evidence = post(tool_question)
+                    assert evidence["plan"] == ["knowledge"]
+                    quote = evidence["events"][0]["data"]["citations"][0]
+                    assert quote["page"] == 2 and "连续视频" in quote["quote"]
+                    assert post("说回一般话题吧。")["status"] == "ok"
+
+                    for question, is_answer in (
+                        ("你好，我们最早约定的暗号还记得吗？", is_chat_body),
+                        (older_reference, is_general_body),
+                        (COLLAPSE_FOLLOWUP, is_general_body),
+                    ):
+                        result = post(question)
+                        assert result["intent"] == "chat" and result["status"] == "ok"
+                        assert result["plan"] == result["events"] == []
+                        actual = state["requests"][-1]
+                        assert is_answer(actual) and "tools" not in actual
+                        assert first_question in [m["content"] for m in actual["messages"]]
+                        serialized = json.dumps(actual["messages"], ensure_ascii=False)
+                        assert "紫杉青木" in serialized and HISTORY_BOUNDARY in serialized
+                        assert tool_question not in serialized and quote["quote"] not in serialized
+                        assert "synthetic-road" not in serialized and "image_url" not in serialized
+                        probes = [json.loads(item["content"]) for item in state["tokenize_requests"]]
+                        assert {k: v for k, v in actual.items() if k not in ("model", "temperature")} in probes
+
+                    snapshot = client.get(f"/session/{sid}").json()
+                    assert snapshot["turn_count"] == 7
+                    fresh = client.post("/session", json={}).json()
+                    assert fresh["session_id"] != sid and fresh["messages"] == []
+                    assert client.get(f"/session/{sid}").json()["turn_count"] == 7
+            finally:
+                server.shutdown()
+                thread.join()
+
+
+def test_http_warns_before_twenty_turns_and_preserves_full_session_at_limit():
+    from agent.conversation import SessionStore
+
+    state = {"tool": "chat", "chat_value": {"scope": "answer", "text": "好的。"}}
+    store = SessionStore()
+    sid = store.create()
+    assert store.max_turns == 20
+    for _ in range(15):
+        store.append(sid, "你好。", {"intent": "chat", "routing": "model",
+                                   "status": "ok", "answer": "你好。"}, "demo")
+    with qwen_stub(state) as base, session(True) as ctx:
+        with make_server(replace(ctx, router=router_for(base)), 0, True, store) as server:
+            thread = Thread(target=server.serve_forever, args=(0.02,), daemon=True)
+            thread.start()
+            url = f"http://127.0.0.1:{server.server_port}"
+            try:
+                with httpx.Client(base_url=url, headers={"Origin": url},
+                                  trust_env=False, timeout=10) as client:
+                    payload = {"question": "你好。", "dataset": "demo", "session_id": sid}
+                    assert not client.get(f"/session/{sid}").json()["context"]["near_turn_limit"]
+                    for turn_count in range(16, 21):
+                        response = client.post("/ask", json=payload)
+                        assert response.status_code == 200, response.text
+                        budget = response.json()["context"]
+                        assert budget["allowed"] and not budget["near_full"]
+                        assert budget["turn_count"] == turn_count
+                        assert budget["near_turn_limit"] and f"{turn_count}/20" in budget["message"]
+                        assert budget["turn_limit_reached"] is (turn_count == 20)
+                    count = len(state["requests"])
+                    refused = client.post("/ask", json=payload)
+                    assert refused.status_code == 409 and refused.json()["error"] == "session_limit"
+                    assert refused.json()["context"]["turn_limit_reached"]
+                    assert len(state["requests"]) == count
+                    kept = client.get(f"/session/{sid}").json()
+                    assert kept["turn_count"] == 20 and len(kept["messages"]) == 20
+                    assert kept["context"]["turn_limit_reached"] and "已达" in kept["context"]["message"]
+                    fresh = client.post("/session", json={}).json()
+                    assert fresh["messages"] == [] and not fresh["context"]["near_turn_limit"]
+                    assert client.post("/ask", json=dict(payload, session_id=fresh["session_id"])).status_code == 200
+            finally:
+                server.shutdown()
+                thread.join()
 
 
 def test_same_session_parallel_asks_are_serialized_not_both_given_stale_context():
@@ -842,8 +954,12 @@ def test_same_session_parallel_asks_are_serialized_not_both_given_stale_context(
                 assert all(m["result"]["history_only"] for m in snap["messages"])
                 bodies = general_bodies(state)
                 assert len(bodies) == 2
-                prompts = [b["messages"][1]["content"] for b in bodies]
-                assert sum("最近一轮成功通用解释的短问答" in p for p in prompts) == 1
+                assert [len(b["messages"]) for b in bodies] == [2, 4]
+                assert "承接历史" in bodies[1]["messages"][-1]["content"]
+                assert bodies[1]["messages"][1:3] == [
+                    {"role": "user", "content": COLLAPSE_QUESTION},
+                    {"role": "assistant", "content": COLLAPSE_EXPLANATION},
+                ]
         finally:
             server.shutdown()
             server.server_close()

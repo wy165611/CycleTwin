@@ -1,5 +1,7 @@
 # CT-Q4-MULTITURN-01-FIX1｜会话记忆保留到上下文限额
 
+这是普通聊天轨迹的修复记录。专业概念解释和固定轮数预警随后在 [FIX2](multiturn-fix2.md) 补齐。
+
 - 日期：2026-12-16（Asia/Shanghai）。
 - 窄修基线：`feat/agent-general-fallback` 的 `aa2633c0319b376c872c4de3eff603d74452a34f`；同一草稿 PR #17，base `feat/agent-qwen4` = `dc95335086faccbb1a03676cff20e4e6b3ea1e34`。最终精确 head SHA 见 PR #17 与本轮回执。
 - 仅改 Agent/测试/文档；不写服务入口、权限、数据或 18781，不切档、未重启或改 A10 配置。仅用合成文本和本地模拟服务。

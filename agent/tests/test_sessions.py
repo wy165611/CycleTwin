@@ -122,3 +122,19 @@ def test_last_tool_is_cleared_by_general_turn_but_kept_by_context_repeat():
     store.append(sid, "再查一次",
                  _result(intent="distress", routing="context", plan=["distress"]), "demo")
     assert store.last_tool(sid) == tool_turn
+
+
+def test_safe_history_keeps_multiline_chat_and_marks_unusable_text_without_losing_other_turns():
+    from agent.conversation import HISTORY_BOUNDARY, model_history
+
+    def entry(question):
+        return {"kind": "chat", "question": question, "answer": "你好。"}
+
+    assert model_history([entry("第一行\n第二行"), entry("<不能作为模型历史的标记>"),
+                          entry("后续问题")]) == [
+        {"role": "user", "content": "第一行\n第二行"},
+        {"role": "assistant", "content": "你好。"},
+        {"role": "assistant", "content": HISTORY_BOUNDARY},
+        {"role": "user", "content": "后续问题"},
+        {"role": "assistant", "content": "你好。"},
+    ]

@@ -5,6 +5,7 @@ Restarting the process loses every session by design.
 """
 from copy import deepcopy
 import json
+import re
 import secrets
 import threading
 import time
@@ -21,6 +22,13 @@ HISTORY_BOUNDARY = (
     "[上下文边界] 前一轮是工具、规范、图片或澄清记录；仅保留此标记，"
     "不带入其问题、结果、原文、引用、数据、图片或授权，也不作为证据。"
 )
+_UNSAFE_HISTORY_TEXT = re.compile(r"[\x00-\x08\x0b\x0c\x0e-\x1f\x7f<>]")
+
+
+def safe_history_text(text):
+    """Allow normal multiline text, not special-role delimiters or controls."""
+    return (isinstance(text, str) and 1 <= len(text) <= 1200
+            and not _UNSAFE_HISTORY_TEXT.search(text))
 
 
 class SessionLimit(ValueError):
@@ -160,7 +168,7 @@ def history_entry(question, result):
     if result.get("general_explanation"):
         return {"question": question, "answer": result.get("answer", ""),
                 "kind": "chat", "general": True}
-    if routing == "chat" or intent == "chat":
+    if (routing == "chat" or intent == "chat") and result.get("status") == "ok":
         return {"question": question, "answer": result.get("answer", ""),
                 "kind": "chat", "general": bool(result.get("general_explanation"))}
     if routing == "clarify":
@@ -194,8 +202,7 @@ def model_history(history):
         question = entry.get("question") if isinstance(entry, dict) else None
         answer = entry.get("answer") if isinstance(entry, dict) else None
         if (isinstance(entry, dict) and entry.get("kind") == "chat"
-                and isinstance(question, str) and question
-                and isinstance(answer, str) and answer):
+                and safe_history_text(question) and safe_history_text(answer)):
             messages.append({"role": "user", "content": question})
             messages.append({"role": "assistant", "content": answer})
             continue

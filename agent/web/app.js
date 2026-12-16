@@ -48,7 +48,9 @@ function showContext(context) {
   $('context-bar').value = percent;
   $('context-method').textContent = (context.source === 'qwen4_tokenizer_estimate'
     ? 'Qwen4 分词器估算' : '保守字节上界估算')
-    + ' · ' + percent + '% · 含输出与安全余量';
+    + ' · ' + percent + '% · 含输出与安全余量'
+    + (Number.isInteger(context.turn_count) && Number.isInteger(context.max_turns)
+      ? ' · 会话 ' + context.turn_count + '/' + context.max_turns + ' 轮' : '');
   $('context-warning').hidden = !context.message;
   $('context-warning').textContent = context.message || '';
 }
@@ -66,7 +68,7 @@ function resetComposer() {
 function renderSession(data) {
   sessionId = data.session_id;
   rememberSession(sessionId);
-  contextBlocked = false;
+  contextBlocked = Boolean(data.context && data.context.turn_limit_reached);
   $('thread').replaceChildren();
   const messages = data.messages || [];
   for (const message of messages) {
@@ -117,7 +119,7 @@ async function init() {
     if (data.demo) notices.push('当前记录与文献均为合成样本。');
     if (!data.documents) notices.push('尚无可检索 PDF，请先在本机建索引。');
     if (data.blank_pages) notices.push(data.blank_pages + ' 页无文字，未做 OCR。');
-    notices.push(mock ? '本机模拟服务只按规则提议任务，不生成答案。' : vision ? 'Qwen4 模式：问题和可选图片会发送至固定回环模型服务；原文与数值仍由本地工具生成。图片观察仅基于当前图片，不是检测或量测。自动模式中的问候、普通聊天和路面概念由 Qwen4 直接作答；纯概念解释醒目标注“Qwen4 通用解释 · 未检索到依据”（非规范引用），不冒充规范引用。同一会话按 ID 保留有界问答摘要并随本轮发送，不发送引用原文、记录、工具输出或图片。' : data.model_enabled ? '自动识别会将问题发送至已配置的模型服务。选定任务可跳过模型。' : '未启用语言模型，引用直接摘自原文。');
+    notices.push(mock ? '本机模拟服务只按规则提议任务，不生成答案。' : vision ? 'Qwen4 模式：问题和可选图片会发送至固定回环模型服务；原文与数值仍由本地工具生成。图片观察仅基于当前图片，不是检测或量测。自动模式中的问候、普通聊天和路面概念由 Qwen4 直接作答；纯概念解释醒目标注“Qwen4 通用解释 · 未检索到依据”（非规范引用），不冒充规范引用。普通聊天与概念解释共享本会话允许复用的上下文，不把引用原文、记录、工具输出或之前的图片带入模型。' : data.model_enabled ? '自动识别会将问题发送至已配置的模型服务。选定任务可跳过模型。' : '未启用语言模型，引用直接摘自原文。');
     $('notice').textContent = notices.join(' ');
   } catch {
     $('mode').textContent = '未连接';
@@ -131,7 +133,7 @@ async function init() {
       if (response.ok) {
         renderSession(await response.json());
         $('session-state').textContent = '会话已恢复';
-        $('send').disabled = false;
+        $('send').disabled = contextBlocked;
         return;
       }
       if (response.status !== 404) throw Error();
@@ -144,7 +146,7 @@ async function init() {
   try {
     await replaceSession(false);
     $('session-state').textContent = saved ? '会话已过期 · 新会话' : '新会话';
-    $('send').disabled = false;
+    $('send').disabled = contextBlocked;
   } catch {
     $('session-state').textContent = '会话连接失败';
     $('notice').textContent = '无法建立会话，请刷新页面后重试。';
@@ -157,7 +159,7 @@ function display(panel, result) {
   if (result.routing === 'rejected') $('model').textContent = service + ' · 返回无效';
   if (result.routing === 'model_unavailable') $('model').textContent = service + ' · 上次失败';
   if (result.routing === 'context') add(panel,'small','复用本会话上次任务，本次未请求模型');
-  if (result.routing === 'followup') add(panel,'small','承接上一轮通用解释；仅带上一轮短问答，未带引用或记录');
+  if (result.routing === 'followup') add(panel,'small','承接上一轮通用解释；使用本会话可复用的上下文，不带引用或记录');
   if (result.intent === 'image_observation') add(panel, 'div', '图片观察 · 不是检测或量测', 'observation');
   const general = result.general_explanation;
   const heading = general ? '通用解释' : result.intent === 'chat' ? '通用对话' : result.routing === 'clarify' ? '需要确认' :
@@ -237,7 +239,7 @@ $('composer').onsubmit = async event => {
     display(panel, body);
     if (body.session_id) { sessionId = body.session_id; rememberSession(sessionId); }
     showContext(body.context);
-    contextBlocked = false;
+    contextBlocked = Boolean(body.context && body.context.turn_limit_reached);
     $('session-state').textContent = '会话已连接';
   } catch (error) {
     const body = error && error.payload || {};
