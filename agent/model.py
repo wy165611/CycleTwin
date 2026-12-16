@@ -2,7 +2,6 @@
 from typing import Literal, Protocol
 
 import json
-import re
 
 import httpx
 from pydantic import BaseModel, ConfigDict, Field, SecretStr, TypeAdapter, field_validator, model_validator
@@ -163,35 +162,91 @@ OBSERVATION_SYSTEM = (
     "- 不查询道路记录；不估算或描述宽度/深度/长度等尺寸；不输出严重度、风险、施工或养护结论。"
 )
 
+GENERAL_CONCEPTS = {
+    "坑槽": (
+        "坑槽是沥青路面局部材料散失后形成的凹坑，属于路面病害的一种。",
+        "坑槽通常与行车荷载、水分和温度等共同作用有关。",
+    ),
+    "车辙": (
+        "车辙是路面在车辆反复碾压下形成的纵向带状凹陷，属于路面病害的一种。",
+        "车辙通常与车辆荷载重复作用、高温和路面材料性能等因素有关。",
+    ),
+    "裂缝": (
+        "裂缝是路面出现的线状开裂，属于路面病害的一种。",
+        "裂缝可能与温度变化、荷载作用和材料老化等因素有关。",
+    ),
+    "沉陷": (
+        "沉陷是路面局部或较大范围向下凹陷的现象，属于路面病害的一种。",
+        "沉陷可能与路基压实不足、水分作用和荷载等因素有关。",
+    ),
+    "松散": (
+        "松散是路面表层材料逐渐脱落的现象，属于路面病害的一种。",
+        "松散可能与材料老化、黏结不足和车辆荷载等因素有关。",
+    ),
+    "泛油": (
+        "泛油是沥青路面表面沥青向上析出的现象，属于路面病害的一种。",
+        "泛油可能与沥青用量偏高、高温和车辆荷载等因素有关。",
+    ),
+    "路面病害": (
+        "路面病害是道路路面在使用过程中出现的各种损坏现象的总称。",
+        "路面病害通常与荷载、环境和材料性能等多种因素有关。",
+    ),
+    "水损害": (
+        "水损害是水分进入路面结构后造成路面性能下降的现象。",
+        "水损害通常与水分渗入、荷载作用和材料性能等因素有关。",
+    ),
+    "沥青路面": (
+        "沥青路面是以沥青材料作为结合料铺筑的路面。",
+        "沥青路面的性能通常与沥青、集料和材料组成等因素有关。",
+    ),
+    "水泥混凝土路面": (
+        "水泥混凝土路面是以水泥混凝土作为面层的路面。",
+        "水泥混凝土路面的性能通常与材料组成、温度和荷载等因素有关。",
+    ),
+}
+GENERAL_ASPECTS = ("定义", "成因", "定义与成因", "不适用")
+GENERAL_CONCEPT_ENUM = (*GENERAL_CONCEPTS, "不适用")
+
+
+def general_answer(concept: str, aspect: str) -> str | None:
+    """Return text built only from a validated local enum, never model prose."""
+    fields = GENERAL_CONCEPTS.get(concept)
+    if fields is None:
+        return None
+    definition, cause = fields
+    if aspect == "定义":
+        return definition
+    if aspect == "成因":
+        return cause
+    if aspect == "定义与成因":
+        return definition + cause
+    return None
+
+
 GENERAL_SYSTEM = (
     "你是 CycleTwin 的通用概念解释兜底：本地知识库没有检索到依据。"
-    "只有当整条问题明确只问通用概念、定义或原理，并且不涉及规范条文或具体标准值、"
+    "只有当整条问题明确只问通用概念的定义或成因，并且不涉及规范条文或具体标准值、"
     "施工/修补/养护建议、具体路段的养护等级或风险、实际轨迹或数据、图片视频观察，"
     "也没有把这些和概念问题混在一起时，才把 scope 设为 general。"
-    "任何含糊、混合或涉及具体对象/数值/操作的问题，都把 scope 设为 refuse。"
-    "只输出 JSON，严格包含 scope 和 explanation。scope=general 时，"
-    "用 1–3 句中文给出简短概念解释，不超过 240 个字符，不编造出处、页码、链接、书名、"
-    "标准号或具体数值，不提供施工、养护、等级或风险结论；scope=refuse 时 explanation 为空字符串。"
+    "任何含糊、混合或涉及具体对象/数值/操作的问题，以及比较、分类、来源、具体数值"
+    "或其他没有安全枚举属性的问题，都把 scope 设为 refuse。"
+    "只输出 JSON，严格包含 scope、concept、aspect 三个字段。"
+    "scope=general 时，concept 必须是问题所问的主体概念，只能选："
+    f"{'、'.join(GENERAL_CONCEPTS)}；"
+    "aspect 只能选：定义（是什么/定义/含义）、成因（为什么/成因/原理）、"
+    "定义与成因（两者都问）。不得返回自由文本、解释段落或额外字段。"
+    "scope=refuse 时 concept 和 aspect 都必须是“不适用”。"
 )
 GENERAL_SCHEMA = {
     "type": "object",
     "properties": {
         "scope": {"type": "string", "enum": ["general", "refuse"]},
-        "explanation": {"type": "string"},
+        "concept": {"type": "string", "enum": list(GENERAL_CONCEPT_ENUM)},
+        "aspect": {"type": "string", "enum": list(GENERAL_ASPECTS)},
     },
-    "required": ["scope", "explanation"],
+    "required": ["scope", "concept", "aspect"],
     "additionalProperties": False,
 }
-GENERAL_FORBIDDEN_OUTPUT = re.compile(
-    r"https?://|www\.|\b[a-z0-9-]+(?:\.[a-z0-9-]+)*\.(?:[a-z]{2,}|invalid)(?![a-z0-9-])|"
-    r"\[[^\]]+\]\([^)]*\)|《[^》]*》|"
-    r"第\s*[0-9一二三四五六七八九十零〇两]+\s*(?:页|条|款|项|章)|"
-    r"(?:JTG|JTJ|CJJ|GB|DB\d*)\s*(?:/T)?\s*[A-Z]?\s*\d+|"
-    r"doi\s*[:：]?|来源|出处|引自|参见|详见|转引自|参考文献|\[[0-9]+\]|[0-9０-９]|"
-    r"标准|规范|规程|条文|条款|规定|限值|阈值|标准值|施工|养护|修补|修复|维修|"
-    r"处治|处置|灌缝|摊铺|碾压|加固|改造|建议|应该|应当|必须|风险|等级",
-    re.IGNORECASE,
-)
 
 
 def qwen4_tools():
@@ -297,7 +352,7 @@ class Qwen4Router(Compatible):
             raise UnreliableObservation("invalid image observation response") from None
 
     def general_explanation(self, question: str) -> str | None:
-        """Return a bounded concept-only explanation, or None for an ambiguous/refused request."""
+        """Return local template text for a validated concept/aspect, or None on refusal."""
         body = {
             "max_tokens": GENERAL_MAX_TOKENS,
             "messages": [
@@ -320,19 +375,17 @@ class Qwen4Router(Compatible):
                     or not isinstance(message["content"], str)):
                 raise ValueError
             parsed = json.loads(message["content"])
-            if (not isinstance(parsed, dict) or set(parsed) != {"scope", "explanation"}
-                    or not isinstance(parsed["explanation"], str)):
+            if (not isinstance(parsed, dict) or set(parsed) != {"scope", "concept", "aspect"}
+                    or not all(isinstance(parsed[key], str) for key in parsed)):
                 raise ValueError
             if parsed["scope"] == "refuse":
-                if parsed["explanation"] != "":
+                if parsed["concept"] != "不适用" or parsed["aspect"] != "不适用":
                     raise ValueError
                 return None
             if parsed["scope"] != "general":
                 raise ValueError
-            text = parsed["explanation"].strip()
-            if (not text or len(text) > GENERAL_MAX_CHARS
-                    or GENERAL_FORBIDDEN_OUTPUT.search(text)
-                    or re.search(r"[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]", text)):
+            text = general_answer(parsed["concept"], parsed["aspect"])
+            if not text or len(text) > GENERAL_MAX_CHARS:
                 raise ValueError
             return text
         except (KeyError, ValueError, TypeError, RecursionError, AttributeError):

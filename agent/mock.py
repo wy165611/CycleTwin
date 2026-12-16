@@ -10,10 +10,7 @@ GENERAL_TERMS = (
     "是什么", "什么是", "什么叫", "定义", "概念", "原理", "机理", "成因", "为什么",
     "区别", "分类", "特征", "特点", "作用", "含义",
 )
-GENERAL_REPLY = (
-    "坑槽是沥青路面局部材料散失后形成的凹坑，属于路面病害的一种。"
-    "它通常与行车荷载、水分和温度等共同作用有关。"
-)
+GENERAL_REPLY = "坑槽是沥青路面局部材料散失后形成的凹坑，属于路面病害的一种。"
 
 
 def is_general_question(text):
@@ -52,16 +49,18 @@ def reply(body):
     schema = response_format.get("json_schema") if isinstance(response_format, dict) else None
     if isinstance(schema, dict) and schema.get("name") == "general_concept_explanation":
         if "/refuse" in text:
-            return {"content": json.dumps({"scope": "refuse", "explanation": ""}, ensure_ascii=False)}
+            return {"content": json.dumps(
+                {"scope": "refuse", "concept": "不适用", "aspect": "不适用"}, ensure_ascii=False)}
         if "/long" in text:
-            return {"content": json.dumps({"scope": "general", "explanation": "长" * 241},
-                                          ensure_ascii=False)}
+            return {"content": json.dumps(
+                {"scope": "general", "concept": "长" * 241, "aspect": "定义"}, ensure_ascii=False)}
         if "/cite" in text:
             return {"content": json.dumps(
-                {"scope": "general", "explanation": "坑槽是一种路面病害，来源：https://example.invalid/page"},
+                {"scope": "general", "concept": "坑槽", "aspect": "定义",
+                 "explanation": "坑槽是一种路面病害，来源：https://example.invalid/page"},
                 ensure_ascii=False)}
-        return {"content": json.dumps({"scope": "general", "explanation": GENERAL_REPLY},
-                                      ensure_ascii=False)}
+        return {"content": json.dumps(
+            {"scope": "general", "concept": "坑槽", "aspect": "定义"}, ensure_ascii=False)}
     if body.get("tools"):
         name = route(text)
         offered = {tool["function"]["name"] for tool in body["tools"]}
