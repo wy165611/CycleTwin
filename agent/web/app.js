@@ -60,7 +60,7 @@ async function init() {
     if (data.demo) notices.push('当前记录与文献均为合成样本。');
     if (!data.documents) notices.push('尚无可检索 PDF，请先在本机建索引。');
     if (data.blank_pages) notices.push(data.blank_pages + ' 页无文字，未做 OCR。');
-    notices.push(mock ? '本机模拟服务只按规则提议任务，不生成答案。' : vision ? 'Qwen4 模式：问题和可选图片会发送至固定回环模型服务；原文与数值仍由本地工具生成。图片观察仅基于当前图片，不是检测或量测。无依据且问题只问通用概念的定义或成因时，Qwen4 只返回受限的概念与属性，页面文字由本地模板生成并标注“通用解释 · 未检索到依据”（非规范引用）。' : data.model_enabled ? '自动识别会将问题发送至已配置的模型服务。选定任务可跳过模型。' : '未启用语言模型，引用直接摘自原文。');
+    notices.push(mock ? '本机模拟服务只按规则提议任务，不生成答案。' : vision ? 'Qwen4 模式：问题和可选图片会发送至固定回环模型服务；原文与数值仍由本地工具生成。图片观察仅基于当前图片，不是检测或量测。无依据且问题明确只问通用概念时，Qwen4 生成短解释并在本地校验，页面醒目标注“Qwen4 通用解释 · 未检索到依据”（非规范引用），不提供规范引用。' : data.model_enabled ? '自动识别会将问题发送至已配置的模型服务。选定任务可跳过模型。' : '未启用语言模型，引用直接摘自原文。');
     $('notice').textContent = notices.join(' ');
     $('send').disabled = false;
   } catch {
@@ -149,7 +149,9 @@ $('composer').onsubmit = async event => {
     const result = await response.json();
     controller.signal.throwIfAborted();
     display(panel, result);
-    if (result.status === 'ok' && result.routing !== 'context' && result.intent !== 'image_observation') {
+    if (result.general_explanation) {
+      previous = null;
+    } else if (result.status === 'ok' && result.routing !== 'context' && result.intent !== 'image_observation') {
       previous = {question, dataset:payload.dataset, intent:result.intent};
     }
   } catch (error) {

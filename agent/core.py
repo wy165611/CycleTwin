@@ -31,7 +31,7 @@ OBSERVE_REQUEST = re.compile(
     r"|不查询以前(?:的)?道路记录"
     r"|对看不清的内容请说看不清"
 )
-GENERAL_LABEL = "通用解释 · 未检索到依据"
+GENERAL_LABEL = "Qwen4 通用解释 · 未检索到依据"
 GENERAL_DISCLAIMER = "非规范引用"
 GENERAL_CUE = re.compile(
     r"是什么|啥意思|是啥|什么叫|什么是|何谓|定义|概念|含义|指的是|是指|"

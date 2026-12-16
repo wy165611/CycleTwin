@@ -2,6 +2,7 @@
 from typing import Literal, Protocol
 
 import json
+import re
 
 import httpx
 from pydantic import BaseModel, ConfigDict, Field, SecretStr, TypeAdapter, field_validator, model_validator
@@ -13,8 +14,9 @@ MAX_CLASSIFY_CHARS = 240
 CLASSIFY_MAX_TOKENS = 24
 QWEN4_MAX_QUESTION_CHARS = 500
 QWEN4_MAX_TOKENS = 64
-GENERAL_MAX_TOKENS = 256
+GENERAL_MAX_TOKENS = 320
 GENERAL_MAX_CHARS = 240
+GENERAL_MAX_SUBJECT_CHARS = 40
 GENERAL_SCHEMA_NAME = "general_concept_explanation"
 TOOL_DESCRIPTIONS = {
     "knowledge": "retrieve a local document quote with page and character offset",
@@ -162,89 +164,104 @@ OBSERVATION_SYSTEM = (
     "- 不查询道路记录；不估算或描述宽度/深度/长度等尺寸；不输出严重度、风险、施工或养护结论。"
 )
 
-GENERAL_CONCEPTS = {
-    "坑槽": (
-        "坑槽是沥青路面局部材料散失后形成的凹坑，属于路面病害的一种。",
-        "坑槽通常与行车荷载、水分和温度等共同作用有关。",
-    ),
-    "车辙": (
-        "车辙是路面在车辆反复碾压下形成的纵向带状凹陷，属于路面病害的一种。",
-        "车辙通常与车辆荷载重复作用、高温和路面材料性能等因素有关。",
-    ),
-    "裂缝": (
-        "裂缝是路面出现的线状开裂，属于路面病害的一种。",
-        "裂缝可能与温度变化、荷载作用和材料老化等因素有关。",
-    ),
-    "沉陷": (
-        "沉陷是路面局部或较大范围向下凹陷的现象，属于路面病害的一种。",
-        "沉陷可能与路基压实不足、水分作用和荷载等因素有关。",
-    ),
-    "松散": (
-        "松散是路面表层材料逐渐脱落的现象，属于路面病害的一种。",
-        "松散可能与材料老化、黏结不足和车辆荷载等因素有关。",
-    ),
-    "泛油": (
-        "泛油是沥青路面表面沥青向上析出的现象，属于路面病害的一种。",
-        "泛油可能与沥青用量偏高、高温和车辆荷载等因素有关。",
-    ),
-    "路面病害": (
-        "路面病害是道路路面在使用过程中出现的各种损坏现象的总称。",
-        "路面病害通常与荷载、环境和材料性能等多种因素有关。",
-    ),
-    "水损害": (
-        "水损害是水分进入路面结构后造成路面性能下降的现象。",
-        "水损害通常与水分渗入、荷载作用和材料性能等因素有关。",
-    ),
-    "沥青路面": (
-        "沥青路面是以沥青材料作为结合料铺筑的路面。",
-        "沥青路面的性能通常与沥青、集料和材料组成等因素有关。",
-    ),
-    "水泥混凝土路面": (
-        "水泥混凝土路面是以水泥混凝土作为面层的路面。",
-        "水泥混凝土路面的性能通常与材料组成、温度和荷载等因素有关。",
-    ),
-}
 GENERAL_ASPECTS = ("定义", "成因", "定义与成因", "不适用")
-GENERAL_CONCEPT_ENUM = (*GENERAL_CONCEPTS, "不适用")
+
+# These are deliberately local, deterministic content checks after Qwen4 generates prose.
+# They catch common unsafe forms, not every possible semantic misuse.
+_GENERAL_NUMERIC_OUTPUT = re.compile(
+    r"[0-9０-９%％]|"
+    r"[零〇一二两三四五六七八九十百千万亿半几数]+(?:来|余|多)?\s*"
+    r"(?:毫米|厘米|公分|分米|千米|公里|平方米|立方米|米|英寸|英尺|尺|寸|"
+    r"吨|千克|公斤|克|升|毫升|摄氏度|度|成|倍|级|层|处|条|道|项|次|遍|步|"
+    r"年|个月|天|小时|分钟|秒|周|"
+    r"mm|cm|dm|km|kg|g|m)(?![a-z])|"
+    r"百分之[零〇一二两三四五六七八九十百千万亿]+|"
+    r"[零〇一二两三四五六七八九十百千万亿]+分之[零〇一二两三四五六七八九十百千万亿]+|"
+    r"第[零〇一二两三四五六七八九十百千万亿]+",
+    re.IGNORECASE,
+)
+_GENERAL_SOURCE_OUTPUT = re.compile(
+    r"https?://|www\.|\b[a-z0-9-]+(?:\.[a-z0-9-]+)*\.(?:[a-z]{2,}|invalid)(?![a-z0-9-])|"
+    r"\[[^\]]+\]\([^)]*\)|《[^》]*》|"
+    r"第\s*[0-9一二三四五六七八九十零〇两]+\s*(?:页|条|款|项|章)|"
+    r"(?:JTG|JTJ|CJJ|GB|DB\d*)\s*(?:/T)?\s*[A-Z]?\s*\d+|"
+    r"doi\s*[:：]?|来源|出处|引自|参见|详见|转引自|参考文献|引用|参考|"
+    r"调查报告|调查|研究|科学院|研究院|研究所|专家|学者|报告|文献|资料|文件|报道|统计|数据|"
+    r"指出|显示|表明|认为|证实|证明|声称|获悉|"
+    r"根据|依据|按照|据报道|据了解|据统计|据调查|据分析|据称|"
+    r"(?:机构|部门|大学|学院|协会|学会|委员会|管理局|公路局|交通局|住建局)",
+    re.IGNORECASE,
+)
+_GENERAL_ACTION_OUTPUT = re.compile(
+    r"养护|修补|修复|维修|处治|整治|治理|加固|改造|铣刨|挖补|开挖|挖出|清除|清理|清扫|铲除|"
+    r"回填|填入|填补|填充|灌缝|灌浆|灌砂|填缝|注浆|涂抹|涂刷|喷洒|灌注|换填|重铺|补强|罩面|封层|粘层|透层|"
+    r"步骤|流程|工序|工艺|方案|措施|建议|做法|"
+    r"首先|然后|接着|随后|最后|第一步|第二步|"
+    r"应当|应该|必须|最好|可先|可以先|需要先|需先|"
+    r"施工(?:步骤|方法|工艺|做法|注意事项|处理|方案|措施|建议)|"
+    r"(?:先|首先).{0,30}?(?:再|然后|接着|随后|最后)"
+)
+_GENERAL_SCOPE_OUTPUT = re.compile(
+    r"标准|规范|规程|条文|条款|规定|限值|阈值|上限|下限|标准值|容许值|允许值|"
+    r"等级|评级|评定|分级|严重度|严重程度|风险|事故|安全|寿命|承载力|可靠度|"
+    r"危害|损坏程度|病害程度|隐患|可靠性"
+)
+_GENERAL_CONTROL_OUTPUT = re.compile(r"[\x00-\x1f\x7f<>]")
+_GENERAL_CJK = re.compile(r"[\u3400-\u4dbf\u4e00-\u9fff]")
 
 
-def general_answer(concept: str, aspect: str) -> str | None:
-    """Return text built only from a validated local enum, never model prose."""
-    fields = GENERAL_CONCEPTS.get(concept)
-    if fields is None:
-        return None
-    definition, cause = fields
-    if aspect == "定义":
-        return definition
-    if aspect == "成因":
-        return cause
-    if aspect == "定义与成因":
-        return definition + cause
-    return None
+def _general_text_is_safe(text: str) -> bool:
+    return not any(rule.search(text) for rule in (
+        _GENERAL_NUMERIC_OUTPUT, _GENERAL_SOURCE_OUTPUT,
+        _GENERAL_ACTION_OUTPUT, _GENERAL_SCOPE_OUTPUT, _GENERAL_CONTROL_OUTPUT,
+    ))
+
+
+def _valid_general_answer(question: str, subject: str, explanation: str) -> bool:
+    if not (1 <= len(subject) <= GENERAL_MAX_SUBJECT_CHARS
+            and 6 <= len(explanation) <= GENERAL_MAX_CHARS):
+        return False
+    if len(_GENERAL_CJK.findall(explanation)) < 6:
+        return False
+    compact = lambda text: re.sub(r"\s+", "", text)
+    if compact(subject) not in compact(question) or compact(subject) not in compact(explanation):
+        return False
+    return _general_text_is_safe(subject) and _general_text_is_safe(explanation)
 
 
 GENERAL_SYSTEM = (
     "你是 CycleTwin 的通用概念解释兜底：本地知识库没有检索到依据。"
-    "只有当整条问题明确只问通用概念的定义或成因，并且不涉及规范条文或具体标准值、"
-    "施工/修补/养护建议、具体路段的养护等级或风险、实际轨迹或数据、图片视频观察，"
-    "也没有把这些和概念问题混在一起时，才把 scope 设为 general。"
-    "任何含糊、混合或涉及具体对象/数值/操作的问题，以及比较、分类、来源、具体数值"
-    "或其他没有安全枚举属性的问题，都把 scope 设为 refuse。"
-    "只输出 JSON，严格包含 scope、concept、aspect 三个字段。"
-    "scope=general 时，concept 必须是问题所问的主体概念，只能选："
-    f"{'、'.join(GENERAL_CONCEPTS)}；"
-    "aspect 只能选：定义（是什么/定义/含义）、成因（为什么/成因/原理）、"
-    "定义与成因（两者都问）。不得返回自由文本、解释段落或额外字段。"
-    "scope=refuse 时 concept 和 aspect 都必须是“不适用”。"
+    "你的任务是：当整条问题只问通用道路或路面概念的定义、一般成因或原理时，"
+    "由你直接写出简短的中文通用解释。"
+    "问题只是在问某个通用概念是什么、为何产生或一般原理，并且没有要求规范条文、"
+    "标准值或阈值、具体工程/路段/实际数据、施工养护、分级风险、图片视频、工具或权限时，"
+    "scope 必须设为 general。"
+    "问题里出现“是什么病害”“什么路面病害”等，只是在问概念，不代表要求分类或具体病害判定；"
+    "不要仅因为本地没有依据就拒绝这类纯概念问题。"
+    "若问题含糊、混合、要求比较分类或来源，或涉及具体对象或操作，scope 必须设为 refuse。"
+    "只输出一个 JSON，严格包含 scope、subject、aspect、explanation 四个字段，"
+    "不得输出其他文字或字段。"
+    "scope=general 时：subject 是被问概念的简短名称，必须逐字出现在用户问题中，"
+    "最多 40 个字符；aspect 只能选：定义（是什么/定义/含义）、成因（为什么/一般成因/原理）、"
+    "定义与成因（两者都问）；explanation 由你直接写出 1 至 3 句中文解释，最多 240 个字符，"
+    "必须包含 subject，只给通用概念的定义或一般成因。"
+    "不写具体数值或数量（包括中文数量与单位），"
+    "也不要写“两次”“两幅”“三个”这类带量词的数量；"
+    "不写来源、调查、研究、机构、专家、数据等归因，"
+    "不写施工、修补、养护的做法、步骤或建议，不写分级、风险或安全结论，"
+    "说明一般成因时可以提及施工接缝、分幅摊铺等客观因素，但不得给出操作建议；"
+    "不引用规范、标准、页码、链接或文献。"
+    "scope=refuse 时：subject 和 explanation 为空字符串，aspect 为“不适用”。"
 )
 GENERAL_SCHEMA = {
     "type": "object",
     "properties": {
         "scope": {"type": "string", "enum": ["general", "refuse"]},
-        "concept": {"type": "string", "enum": list(GENERAL_CONCEPT_ENUM)},
+        "subject": {"type": "string", "maxLength": GENERAL_MAX_SUBJECT_CHARS},
         "aspect": {"type": "string", "enum": list(GENERAL_ASPECTS)},
+        "explanation": {"type": "string", "maxLength": GENERAL_MAX_CHARS},
     },
-    "required": ["scope", "concept", "aspect"],
+    "required": ["scope", "subject", "aspect", "explanation"],
     "additionalProperties": False,
 }
 
@@ -352,12 +369,13 @@ class Qwen4Router(Compatible):
             raise UnreliableObservation("invalid image observation response") from None
 
     def general_explanation(self, question: str) -> str | None:
-        """Return local template text for a validated concept/aspect, or None on refusal."""
+        """Return Qwen4's locally validated general explanation, or None on refusal."""
+        prompt = question[:QWEN4_MAX_QUESTION_CHARS]
         body = {
             "max_tokens": GENERAL_MAX_TOKENS,
             "messages": [
                 {"role": "system", "content": GENERAL_SYSTEM},
-                {"role": "user", "content": question[:QWEN4_MAX_QUESTION_CHARS]},
+                {"role": "user", "content": prompt},
             ],
             "response_format": {"type": "json_schema", "json_schema": {
                 "name": GENERAL_SCHEMA_NAME, "strict": True, "schema": GENERAL_SCHEMA}},
@@ -375,17 +393,22 @@ class Qwen4Router(Compatible):
                     or not isinstance(message["content"], str)):
                 raise ValueError
             parsed = json.loads(message["content"])
-            if (not isinstance(parsed, dict) or set(parsed) != {"scope", "concept", "aspect"}
+            if (not isinstance(parsed, dict)
+                    or set(parsed) != {"scope", "subject", "aspect", "explanation"}
                     or not all(isinstance(parsed[key], str) for key in parsed)):
                 raise ValueError
             if parsed["scope"] == "refuse":
-                if parsed["concept"] != "不适用" or parsed["aspect"] != "不适用":
+                if (parsed["subject"] != "" or parsed["aspect"] != "不适用"
+                        or parsed["explanation"] != ""):
                     raise ValueError
                 return None
             if parsed["scope"] != "general":
                 raise ValueError
-            text = general_answer(parsed["concept"], parsed["aspect"])
-            if not text or len(text) > GENERAL_MAX_CHARS:
+            if parsed["aspect"] not in ("定义", "成因", "定义与成因"):
+                raise ValueError
+            subject = parsed["subject"].strip()
+            text = parsed["explanation"].strip()
+            if not _valid_general_answer(prompt, subject, text):
                 raise ValueError
             return text
         except (KeyError, ValueError, TypeError, RecursionError, AttributeError):

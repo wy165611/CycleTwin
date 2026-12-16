@@ -14,19 +14,26 @@ pytest.importorskip("qdrant_client", reason="Install agent/requirements.txt for 
 from agent import core
 from agent.core import (GENERAL_DISCLAIMER, GENERAL_LABEL, TOOLS, Result, Turn, ask,
                         general_concept_requested)
-from agent.model import (GENERAL_MAX_TOKENS, GENERAL_SCHEMA_NAME, GENERAL_SYSTEM,
-                         GeneralExplanationRejected, Qwen4Router)
+from agent.model import (GENERAL_MAX_CHARS, GENERAL_MAX_SUBJECT_CHARS, GENERAL_MAX_TOKENS,
+                         GENERAL_SCHEMA_NAME, GENERAL_SYSTEM, GeneralExplanationRejected,
+                         Qwen4Router)
 from agent.server import session
 
 
 QUESTION = "坑槽是什么病害？"
 EXPLANATION = "坑槽是沥青路面局部材料散失后形成的凹坑，属于路面病害的一种。"
+QINNI_QUESTION = "唧泥是什么路面病害？"
+QINNI_EXPLANATION = (
+    "唧泥是路面基层细粒材料与水混合后，在车辆荷载反复作用下从裂缝或接缝处被挤出的现象。"
+)
+JOINT_QUESTION = "路面的纵缝为何产生？"
+JOINT_EXPLANATION = "路面的纵缝通常与接缝处结合不足、温度收缩及两侧结构或荷载差异等因素有关。"
 RUTTING_EXPLANATION = (
     "车辙是路面在车辆反复碾压下形成的纵向带状凹陷，属于路面病害的一种。"
     "车辙通常与车辆荷载重复作用、高温和路面材料性能等因素有关。"
 )
-VALID_GENERAL = {"scope": "general", "concept": "坑槽", "aspect": "定义"}
-VALID_REFUSE = {"scope": "refuse", "concept": "不适用", "aspect": "不适用"}
+VALID_GENERAL = {"scope": "general", "subject": "坑槽", "aspect": "定义", "explanation": EXPLANATION}
+VALID_REFUSE = {"scope": "refuse", "subject": "", "aspect": "不适用", "explanation": ""}
 LEAKED_GENERAL_FREE_TEXT = (
     pytest.param("坑槽通常深二十厘米，直径约半米。", id="numeric_zh"),
     pytest.param("坑槽深度一般在二十厘米左右，宽度约五十厘米。", id="numeric_zh_synonym"),
@@ -46,6 +53,15 @@ LEAKED_GENERAL_FREE_TEXT = (
         "坑槽属于路面局部凹陷；碰到这种情况，可先清理松散旧料，再回填热拌沥青混合料。",
         id="advice_synonym",
     ),
+)
+OTHER_REJECTED_OUTPUTS = (
+    pytest.param("坑槽宽度可达三十至五十厘米。", id="range_cm"),
+    pytest.param("坑槽是路面病害，约占路面病害的百分之三十。", id="percent"),
+    pytest.param("坑槽是一种较高风险的路面病害。", id="risk"),
+    pytest.param("坑槽是路面病害，其严重程度为重度。", id="severity"),
+    pytest.param("坑槽是路面病害；据某大学介绍，它由水分引起。", id="university_source"),
+    pytest.param("坑槽是路面病害，应先用热拌沥青混合料修补。", id="repair"),
+    pytest.param("坑槽是路面病害，施工步骤是先清理再回填。", id="procedure"),
 )
 PNG_B64 = base64.b64encode(
     b"\x89PNG\r\n\x1a\n" + b"\x00\x00\x00\rIHDR" +
@@ -133,7 +149,7 @@ def general_bodies(state):
     return [body for body in state["requests"] if is_general_body(body)]
 
 
-def test_general_fallback_after_local_no_evidence():
+def test_general_fallback_uses_model_generated_text_and_limited_structure():
     state = {}
     with qwen_stub(state) as base:
         router = router_for(base)
@@ -146,6 +162,8 @@ def test_general_fallback_after_local_no_evidence():
     assert result["answer"] == EXPLANATION
     assert result["general_explanation"] == {
         "label": GENERAL_LABEL, "disclaimer": GENERAL_DISCLAIMER, "text": EXPLANATION}
+    assert GENERAL_LABEL == "Qwen4 通用解释 · 未检索到依据"
+    assert GENERAL_DISCLAIMER == "非规范引用"
     assert "document" not in json.dumps(result, ensure_ascii=False)
     assert "http" not in json.dumps(result, ensure_ascii=False).lower()
 
@@ -159,13 +177,16 @@ def test_general_fallback_after_local_no_evidence():
     schema = general["response_format"]["json_schema"]
     assert schema["name"] == GENERAL_SCHEMA_NAME and schema["strict"] is True
     properties = schema["schema"]["properties"]
-    assert set(properties) == {"scope", "concept", "aspect"}
-    assert "explanation" not in properties
-    assert properties["concept"]["enum"] == [
-        "坑槽", "车辙", "裂缝", "沉陷", "松散", "泛油",
-        "路面病害", "水损害", "沥青路面", "水泥混凝土路面", "不适用",
-    ]
+    assert set(properties) == {"scope", "subject", "aspect", "explanation"}
+    assert "concept" not in properties
+    assert properties["scope"]["enum"] == ["general", "refuse"]
     assert properties["aspect"]["enum"] == ["定义", "成因", "定义与成因", "不适用"]
+    assert properties["subject"]["type"] == "string"
+    assert properties["subject"]["maxLength"] == GENERAL_MAX_SUBJECT_CHARS
+    assert properties["explanation"]["type"] == "string"
+    assert properties["explanation"]["maxLength"] == GENERAL_MAX_CHARS
+    assert "enum" not in properties["explanation"] and "enum" not in properties["subject"]
+    assert "坑槽" not in GENERAL_SYSTEM and "车辙" not in GENERAL_SYSTEM
     serialized = json.dumps(general, ensure_ascii=False)
     for forbidden in ("synthetic", "demo", "citations", "image_url", "base64", "tool_choice"):
         assert forbidden not in serialized
@@ -185,14 +206,27 @@ def test_explicit_knowledge_still_uses_fallback_without_classification():
 
 @pytest.mark.parametrize("value", [
     VALID_REFUSE,
-    {"scope": "general", "concept": "坑槽"},
-    {"scope": "general", "concept": "坑槽", "aspect": "定义", "extra": True},
-    {"scope": "general", "concept": "坑槽", "aspect": "定义", "explanation": EXPLANATION},
-    {"scope": "general", "concept": "不存在", "aspect": "定义"},
-    {"scope": "general", "concept": "坑槽", "aspect": "不适用"},
-    {"scope": "general", "concept": "不适用", "aspect": "定义"},
-    {"scope": "general", "concept": "坑槽", "aspect": "做法"},
-    {"scope": "general", "concept": "坑槽", "aspect": 42},
+    {"scope": "general", "subject": "坑槽", "aspect": "定义"},
+    {"scope": "general", "subject": "坑槽", "aspect": "定义", "explanation": EXPLANATION,
+     "extra": True},
+    {"scope": "general", "concept": "坑槽", "aspect": "定义"},
+    {"scope": "general", "subject": "车辙", "aspect": "定义", "explanation": EXPLANATION},
+    {"scope": "general", "subject": "坑槽", "aspect": "定义",
+     "explanation": "唧泥是从基层挤出细粒材料的现象。"},
+    {"scope": "general", "subject": "坑槽", "aspect": "定义", "explanation": "坑槽"},
+    {"scope": "general", "subject": "坑槽", "aspect": "定义", "explanation": "pothole defect"},
+    {"scope": "general", "subject": "坑槽", "aspect": "定义",
+     "explanation": EXPLANATION + "它" * 220},
+    {"scope": "general", "subject": "坑槽" + "的" * 40, "aspect": "定义",
+     "explanation": EXPLANATION},
+    {"scope": "general", "subject": "", "aspect": "定义", "explanation": EXPLANATION},
+    {"scope": "general", "subject": "坑槽", "aspect": "不适用", "explanation": EXPLANATION},
+    {"scope": "general", "subject": "坑槽", "aspect": "做法", "explanation": EXPLANATION},
+    {"scope": "general", "subject": "坑槽", "aspect": 42, "explanation": EXPLANATION},
+    {"scope": "general", "subject": "坑槽", "aspect": "定义", "explanation": 42},
+    {"scope": "refuse", "subject": "坑槽", "aspect": "不适用", "explanation": ""},
+    {"scope": "refuse", "subject": "", "aspect": "不适用", "explanation": EXPLANATION},
+    {"scope": "other", "subject": "坑槽", "aspect": "定义", "explanation": EXPLANATION},
     "坑槽是路面病害。",
     None,
 ])
@@ -206,35 +240,23 @@ def test_invalid_or_refused_general_output_keeps_original_refusal(value):
     assert "general_explanation" not in result
     assert result["events"][0]["data"]["citations"] == []
     assert len(general_bodies(state)) == 1
+    assert len(state["requests"]) == 2
 
 
-@pytest.mark.parametrize("explanation", LEAKED_GENERAL_FREE_TEXT)
-def test_legacy_free_text_general_output_cannot_become_answer(explanation):
-    state = {"value": {"scope": "general", "explanation": explanation}}
-    with qwen_stub(state) as base:
-        router = router_for(base)
-        with session(True) as ctx:
-            result = ask(replace(ctx, router=router), Turn(question=QUESTION, dataset="demo"))
-    assert result["status"] == "no_evidence" and result["answer"] == "没有足够依据。"
-    assert "general_explanation" not in result
-    assert result["events"][0]["data"]["citations"] == []
-    assert len(general_bodies(state)) == 1
-
-
-@pytest.mark.parametrize("explanation", LEAKED_GENERAL_FREE_TEXT)
-@pytest.mark.parametrize("slot", ["concept", "aspect"])
-def test_leaked_text_in_enum_slot_cannot_become_answer(explanation, slot):
-    value = {"scope": "general", "concept": "坑槽", "aspect": "定义"}
-    value[slot] = explanation
+@pytest.mark.parametrize("explanation", (*LEAKED_GENERAL_FREE_TEXT, *OTHER_REJECTED_OUTPUTS))
+def test_noncompliant_structured_model_output_cannot_appear(explanation):
+    value = {"scope": "general", "subject": "坑槽", "aspect": "定义", "explanation": explanation}
     state = {"value": value}
     with qwen_stub(state) as base:
         router = router_for(base)
         with session(True) as ctx:
             result = ask(replace(ctx, router=router), Turn(question=QUESTION, dataset="demo"))
+        assert len(general_bodies(state)) == 1
+        with pytest.raises(GeneralExplanationRejected):
+            router_for(base).general_explanation(QUESTION)
     assert result["status"] == "no_evidence" and result["answer"] == "没有足够依据。"
     assert "general_explanation" not in result
     assert result["events"][0]["data"]["citations"] == []
-    assert len(general_bodies(state)) == 1
 
 
 def test_general_timeout_and_service_error_keep_original_refusal():
@@ -266,9 +288,10 @@ def test_invalid_structured_response_is_rejected_directly():
                 router_for(base).general_explanation(QUESTION)
     with qwen_stub({"value": VALID_REFUSE}) as base:
         assert router_for(base).general_explanation(QUESTION) is None
-    with qwen_stub({"value": {"scope": "general", "concept": "车辙",
-                              "aspect": "定义与成因"}}) as base:
-        assert router_for(base).general_explanation(QUESTION) == RUTTING_EXPLANATION
+    with qwen_stub({"value": {"scope": "general", "subject": "车辙",
+                              "aspect": "定义与成因", "explanation": RUTTING_EXPLANATION}}) as base:
+        assert router_for(base).general_explanation("车辙的定义和形成原理是什么？") == \
+            RUTTING_EXPLANATION
 
 
 @pytest.mark.parametrize("question", [
@@ -277,7 +300,7 @@ def test_invalid_structured_response_is_rejected_directly():
     "请简要解释一下坑槽。",
     "坑槽是啥？",
 ])
-def test_varied_pothole_questions_use_the_same_local_template(question):
+def test_varied_pothole_questions_use_model_generated_explanation(question):
     state = {}
     with qwen_stub(state) as base:
         router = router_for(base)
@@ -291,21 +314,27 @@ def test_varied_pothole_questions_use_the_same_local_template(question):
 
 
 @pytest.mark.parametrize(("question", "value", "expected"), [
+    (QINNI_QUESTION,
+     {"scope": "general", "subject": "唧泥", "aspect": "定义", "explanation": QINNI_EXPLANATION},
+     QINNI_EXPLANATION),
+    (JOINT_QUESTION,
+     {"scope": "general", "subject": "纵缝", "aspect": "成因", "explanation": JOINT_EXPLANATION},
+     JOINT_EXPLANATION),
     ("车辙的定义和形成原理是什么？",
-     {"scope": "general", "concept": "车辙", "aspect": "定义与成因"}, RUTTING_EXPLANATION),
+     {"scope": "general", "subject": "车辙", "aspect": "定义与成因",
+      "explanation": RUTTING_EXPLANATION}, RUTTING_EXPLANATION),
     ("坑槽通常是什么原因造成的？",
-     {"scope": "general", "concept": "坑槽", "aspect": "成因"},
+     {"scope": "general", "subject": "坑槽", "aspect": "成因",
+      "explanation": "坑槽通常与行车荷载、水分和温度等共同作用有关。"},
      "坑槽通常与行车荷载、水分和温度等共同作用有关。"),
-    ("什么是沥青路面？",
-     {"scope": "general", "concept": "沥青路面", "aspect": "定义"},
-     "沥青路面是以沥青材料作为结合料铺筑的路面。"),
 ])
-def test_other_concepts_and_aspects_use_local_templates(question, value, expected):
+def test_new_concepts_and_aspects_use_model_generated_explanations(question, value, expected):
     state = {"value": value}
     with qwen_stub(state) as base:
         router = router_for(base)
         with session(True) as ctx:
             result = ask(replace(ctx, router=router), Turn(question=question, dataset="demo"))
+    assert result["status"] == "no_evidence"
     assert result["answer"] == expected
     assert result["general_explanation"]["text"] == expected
     assert result["general_explanation"]["label"] == GENERAL_LABEL
@@ -330,9 +359,8 @@ def test_nonconcept_norm_value_risk_data_image_and_mixed_questions_are_blocked()
     ]
     for question in negatives:
         assert not general_concept_requested(question), question
-    assert general_concept_requested(QUESTION)
-    assert general_concept_requested("车辙的定义和形成原理是什么？")
-    assert general_concept_requested("坑槽和车辙有什么区别？")
+    for question in (QUESTION, QINNI_QUESTION, JOINT_QUESTION, "车辙的定义和形成原理是什么？"):
+        assert general_concept_requested(question), question
 
     state = {}
     with qwen_stub(state) as base:
@@ -386,4 +414,4 @@ def test_mock_route_still_returns_evidence_for_concept_questions():
     from agent.mock import GENERAL_REPLY, route
 
     assert route(QUESTION) == "knowledge"
-    assert GENERAL_REPLY.startswith(EXPLANATION)
+    assert GENERAL_REPLY == EXPLANATION

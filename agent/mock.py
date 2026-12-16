@@ -50,17 +50,20 @@ def reply(body):
     if isinstance(schema, dict) and schema.get("name") == "general_concept_explanation":
         if "/refuse" in text:
             return {"content": json.dumps(
-                {"scope": "refuse", "concept": "不适用", "aspect": "不适用"}, ensure_ascii=False)}
+                {"scope": "refuse", "subject": "", "aspect": "不适用", "explanation": ""},
+                ensure_ascii=False)}
         if "/long" in text:
             return {"content": json.dumps(
-                {"scope": "general", "concept": "长" * 241, "aspect": "定义"}, ensure_ascii=False)}
+                {"scope": "general", "subject": "坑槽", "aspect": "定义",
+                 "explanation": "坑槽" + "长" * 241}, ensure_ascii=False)}
         if "/cite" in text:
             return {"content": json.dumps(
-                {"scope": "general", "concept": "坑槽", "aspect": "定义",
+                {"scope": "general", "subject": "坑槽", "aspect": "定义",
                  "explanation": "坑槽是一种路面病害，来源：https://example.invalid/page"},
                 ensure_ascii=False)}
         return {"content": json.dumps(
-            {"scope": "general", "concept": "坑槽", "aspect": "定义"}, ensure_ascii=False)}
+            {"scope": "general", "subject": "坑槽", "aspect": "定义",
+             "explanation": GENERAL_REPLY}, ensure_ascii=False)}
     if body.get("tools"):
         name = route(text)
         offered = {tool["function"]["name"] for tool in body["tools"]}
