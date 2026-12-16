@@ -2,14 +2,21 @@
 <html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>CycleTwin · 研究助手</title><link rel="stylesheet" href="/style.css"><script defer src="/app.js"></script></head>
 <body>
-<header><div class="logo"><svg width="35" height="35" viewBox="0 0 36 36" aria-hidden="true"><path d="M28 7A14 14 0 1 0 28 29M29 13H17a5 5 0 0 0 0 10h12" fill="none" stroke="currentColor" stroke-width="4"/><circle cx="30" cy="18" r="2" fill="currentColor"/></svg>CycleTwin</div><span class="crumb">研究助手</span><span id="mode">连接中</span><button id="reset">清空对话</button></header>
+<header><div class="logo"><svg width="35" height="35" viewBox="0 0 36 36" aria-hidden="true"><path d="M28 7A14 14 0 1 0 28 29M29 13H17a5 5 0 0 0 0 10h12" fill="none" stroke="currentColor" stroke-width="4"/><circle cx="30" cy="18" r="2" fill="currentColor"/></svg>CycleTwin</div><span class="crumb">研究助手</span><span id="mode">连接中</span><span id="session-state">会话准备中</span><button id="new-session">新会话</button><button id="reset">清空对话</button></header>
 <main>
 <aside>
 <h2>工作环境</h2>
 <label for="dataset">授权数据集</label><select id="dataset"><option value="">不使用数据集</option></select>
 <dl><dt>文字 PDF</dt><dd id="docs">—</dd><dt>向量检索</dt><dd id="encoder">—</dd><dt>意图分类</dt><dd id="model">—</dd></dl>
+<div id="contextbox" aria-live="polite">
+<div class="context-title">上下文预算</div>
+<div class="context-line"><b id="context-used">—</b><span>/ 16,384 tokens</span></div>
+<progress id="context-bar" max="100" value="0"></progress>
+<small id="context-method">等待会话…</small>
+<p id="context-warning" hidden></p>
+</div>
 <p id="notice"></p>
-<details><summary>能力与限制</summary><p>仅读取已授权记录，自动模式输入“再查一次”可复用本页上次成功的任务和问题。报告是核查草稿。风险评估、仿真、优化尚未实现，不提供安全结论。</p></details>
+<details><summary>能力与限制</summary><p>仅读取已授权记录。同一会话保留有界短问答与受控摘要（不含引用原文、记录、工具输出或历史图片）并随本轮发送给模型；刷新可恢复当前会话，新会话、清空或过期后不继承。自动模式中的问候、普通聊天和路面概念由 Qwen4 直接作答，不先检索；需要规范原文或授权数据时才走本地工具。自动模式输入“再查一次”可复用本会话上次成功任务，不跨数据集。上下文按每轮发送内容保守估算，含历史、系统提示、工具定义、输出余量和安全余量；接近 16,384 tokens 提醒，超出预算或轮数/内存上限时本轮拒绝，不调用模型或工具，请新建会话。报告是核查草稿；风险评估、仿真、优化尚未实现，不提供安全结论。</p></details>
 </aside>
 <section>
 <div id="intro">

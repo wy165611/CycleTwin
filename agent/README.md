@@ -2,7 +2,7 @@
 
 [最终交接与验收](HANDOVER.md) · [第二阶段验收与打包命令](ACCEPTANCE.md) · [真实 PDF 基准](benchmark/README.md) · [六类合成输入](fixtures/README.md) · [A10 离线模板](a10/README.md) · [阶段四真机联测](a10/phase4/README.md)
 
-独立入口，适合单人、可信 Linux 机器。历史只保留在当前页面，支持复用最近一次成功任务。基础模式提供原文摘录、记录概览、匿名统计与核查草稿。它不判断工程安全，也不验证因果关系。
+独立入口，适合单人、可信 Linux 机器。服务端内存会话按 ID 保存有界短问答，并支持复用最近一次成功任务；同一标签页刷新可从存活会话恢复，进程重启即清空。基础模式提供原文摘录、记录概览、匿名统计与核查草稿。它不判断工程安全，也不验证因果关系。
 
 ## 从仓库根目录运行
 
@@ -32,7 +32,7 @@ sh agent/run.sh --demo
 sh agent/run.sh --demo --mock-port 8767 --mock-timeout 2
 ```
 
-在页面保持「自动识别」，输入“巡检照片”，再输入“再查一次”。页面只在“再查一次”或“重复上次”时附带一层 previous（上次成功的问题、任务名及数据集 ID），同一数据集下重新执行，不向模型发送历史。previous 与当前请求使用相同的任务和数据集校验，不能嵌套。换数据集、清空对话、刷新或另开页面均不沿用上次任务。无历史时按普通问题处理。明确指定任务也不请求模型。
+在页面保持「自动识别」，输入“巡检照片”，再输入“再查一次”。同一会话内由服务端记录最近一次成功工具的问题、任务名和数据集 ID；“再查一次”或“重复上次”只在同数据集时重放到该任务，不重新选择工具。新会话、清空对话、换数据集或过期后不沿用上次任务；无历史时按普通问题处理。明确指定任务也不请求模型。服务端会话默认 30 分钟滑动 TTL，同一标签页刷新可恢复短问答；进程重启后旧会话为空。
 
 “合成演示”标识资料来源。“模拟 · 待请求”仅表示配置已加载，实际请求后才显示最近一次路由结果。成功仅表示提议合法，各工具完成情况需分别查看。模型响应不能提供数据集、参数、引用或结果。自动模式只接受一次白名单函数提议，arguments 必须解析为空对象。应用按原计划执行至多四步，原文仅由本地检索提供，工具数据不会回传模型。
 
@@ -45,7 +45,7 @@ sh agent/run.sh --demo --mock-port 8767 --mock-timeout 2
 
 取消按钮只中止浏览器等待。服务端仍可能执行到完成或超时，后续请求可能排队。页面不会把取消显示成工具成功。未实现推理中断。
 
-模拟端点 POST /v1/chat/completions 仅覆盖联测用子集，model 为 ct-mock，输入最多 64 KiB、16 条 messages。普通对话回显带“模拟”标记的文本。传入历史后问“上一句”会复述前一条用户消息。服务不存储会话。stream=true 输出 SSE 增量与 [DONE]。协议测试单独验证 tool_calls 及 tool_call_id 对应的合成响应。页面使用非流式请求，不生成自由文本答案。模拟服务未实现认证，仅供单机合成测试。
+模拟端点 POST /v1/chat/completions 仅覆盖联测用子集，model 为 ct-mock，输入最多 64 KiB、16 条 messages。普通对话回显带“模拟”标记的文本。传入历史后问“上一句”会复述前一条用户消息。服务不存储会话。stream=true 输出 SSE 增量与 [DONE]。协议测试单独验证 tool_calls 及 tool_call_id 对应的合成响应。页面对模拟服务使用非流式请求；模拟路由只接受白名单工具，不提供 Qwen4 的直接 `chat` 文本路由。模拟服务未实现认证，仅供单机合成测试。
 
 ## 导入本地资料
 
@@ -62,11 +62,13 @@ sh agent/run.sh
 - CT_DATA_ROOT 为操作者控制的绝对目录，父目录也应可信。CT_DATASETS 是逗号分隔的授权 ID，首字符为 ASCII 字母或数字，后续可含下划线和连字符，最长 48 字符。例如 ID 为 sample 时只读根目录下的 sample.road.json 与 sample.pilot.jsonl。两者可分别缺省。每份最多 16 MiB，拒绝链接及非常规文件。
 - 道路文件遵循 [断面输入示例](../examples/central.json)，用 sections.Request 校验。统计文件遵循 [合成 JSONL 示例](../examples/pilot-synthetic.jsonl)。人工记录需单独配置 CT_PARAMS，JSON 对象包含 offset_m（米）、slowdown、crossing_rate、missing_warn（三项均用比例）。仅合成输入可省略参数采用原模块演示值。
 - 默认使用无模型词项向量。若已有可信 BGE-M3 本地 SentenceTransformer 导出（含 modules.json），可在隔离环境安装 CPU 版 PyTorch 和 sentence-transformers 并设置 CT_BGE_DIR。导入与查询必须使用相同配置。离线加载、禁远程代码、只用 CPU，不自动下载权重。真实权重与可选依赖组合待验证。
-- 默认 CT_ENABLE_MODEL=0。仅在获准发送问题时设为 1，服务端配置 CT_BASE_URL（含 /v1，HTTPS 或本机 HTTP）、CT_MODEL、CT_TIMEOUT（秒，至多 120）及环境密钥 CT_API_KEY；URL 与超时在启动时校验，非法配置拒绝启动。自动模式会向 /chat/completions 发送本轮问题（最多 240 字符）和意图枚举（max_tokens 24、temperature 0），不附加文献、历史或工具数据；不发送 tools/tool_choice，不宣称原生工具调用。真模型路径显式发送 chat_template_kwargs.enable_thinking=false 关闭思考。手选任务跳过模型。模型只返回意图枚举文本，连接失败、超时、非枚举或空文本均回退为本地规则（model_unavailable 后走文献检索）；证据与工具策略仍由本地确定性代码决定；未启用下方 Qwen4 通用解释兜底时，无证据固定返回“没有足够依据”，不由模型编造答案。密钥不发给页面。不要在问题中粘贴私件。
-- 显式 Qwen4 多模态路由（`CT_ENABLE_MODEL=1` 且 `CT_MODEL_MODE=qwen4`，默认仍为 `intent` 且离线不变）：`CT_BASE_URL` 必须为固定回环 `http://127.0.0.1:PORT/v1`（部署示例 `http://127.0.0.1:8770/v1`、模型标签 `ct-qwen4-candidate`）。自动模式向模型发送当前问题与可选单张图片，并要求真实 `tool_calls` 从已注册只读任务中选择一个、参数为空对象；模型不能提供原文、页码、数值或数据集，仍由本地 `agent/core.py` 执行只读工具与 RAG/统计。网页仅在服务报告 `vision_enabled=true` 时显示图片选择器，限制单张 PNG/JPEG/WebP、≤4 MiB、最长边≤2048 px；后端复核魔数、类型、大小与尺寸，拒绝 URL 字段且不抓取任意 URL；图片不落盘不回显。服务超时/连接失败/401 等回退本地规则（`model_unavailable`），非法工具提案拒绝且不执行。显式选定任务时跳过模型（不接受图片）。
+- 默认 CT_ENABLE_MODEL=0。仅在获准发送问题时设为 1，服务端配置 CT_BASE_URL（含 /v1，HTTPS 或本机 HTTP）、CT_MODEL、CT_TIMEOUT（秒，至多 120）及环境密钥 CT_API_KEY；URL 与超时在启动时校验，非法配置拒绝启动。在非 Qwen4 的 `intent` 路径中，自动模式会向 /chat/completions 发送本轮问题（最多 240 字符）和意图枚举（max_tokens 24、temperature 0），不附加文献、历史或工具数据；不发送 tools/tool_choice，不宣称原生工具调用。真模型路径显式发送 chat_template_kwargs.enable_thinking=false 关闭思考。手选任务跳过模型。模型只返回意图枚举文本，连接失败、超时、非枚举或空文本均回退为本地规则（model_unavailable 后走文献检索）；证据与工具策略仍由本地确定性代码决定；未启用 Qwen4 通用解释时，无证据固定返回“没有足够依据”，不由模型编造答案。密钥不发给页面。不要在问题中粘贴私件。
+- 显式 Qwen4 多模态路由（`CT_ENABLE_MODEL=1` 且 `CT_MODEL_MODE=qwen4`，默认仍为 `intent` 且离线不变）：`CT_BASE_URL` 必须为固定回环 `http://127.0.0.1:PORT/v1`（部署示例 `http://127.0.0.1:8770/v1`、模型标签 `ct-qwen4-candidate`）。自动模式向模型发送当前问题、少量最近普通 chat 历史与可选单张图片；可通过真实 `tool_calls` 从已注册只读任务中选择一个（参数为空对象），或返回受约束的 `chat` 路由进入直接聊天。模型不能提供原文、页码、数值或数据集，仍由本地 `agent/core.py` 执行只读工具与 RAG/统计。网页仅在服务报告 `vision_enabled=true` 时显示图片选择器，限制单张 PNG/JPEG/WebP、≤4 MiB、最长边≤2048 px；后端复核魔数、类型、大小与尺寸，拒绝 URL 字段且不抓取任意 URL；图片不落盘不回显。服务超时/连接失败/401 等回退本地规则（`model_unavailable`），非法工具提案拒绝且不执行。显式选定任务时跳过模型（不接受图片）。
 - 图片观察（仅 Qwen4 显式模式）：网页「图片观察」入口或自然语言“只根据这张图描述可见的路表纹理和是否有连续裂纹；对看不清的内容请说看不清，不查询以前的道路记录，不估算宽度深度”在确实上传当前图片时走独立受约束 JSON Schema 观察路由，直接标注「图片观察（不是检测或量测）」。模型只能返回结构化白名单字段：`surface_visibility`（清晰路表／模糊／非道路／无法辨认）、`surface_texture`（均匀平整／颗粒状／斑驳粗糙／看不清／不适用）、`continuous_crack`（疑似可见裂纹／未见明显裂纹／无法判断）；页面仅按固定映射渲染，不展示模型自由文本。模糊、非道路、无法辨认一律保守降为「无法判断」；额外/旧字段、自由文本、未量测尺寸、严重度、风险或施工内容均按不可靠输入拒绝，显式模式缺图、无模型、超时/服务失败或输出不可靠时诚实说明未生成结果。不查询本地 RAG/道路记录、不执行数据工具，不回退为数据库/RAG 冒充图片观察。明确的规范/条文/标准文本查询（例如“请描述路面标准第4.7.2条对自行车专用路的要求”）优先走现有本地规范检索与原证据守卫，即使随询携带图片也不被图片观察抢占；未传图时不提示上传图片，也不伪造来源。用户明确排除查规范（例如“不要查规范或以往记录”）且明确只看当前这张照片、当前确有图时，否定表述中的规范词不抢占图片观察；真实条号引用或未否定的规范/条文/标准请求仍优先本地证据。巡检照片、抽帧或视频能否／是否适合用于骑行测速、测速需要什么视频或证据的方法／依据咨询，有图或无图都优先走现有本地 evidence（不改 2 FPS 巡检抽帧用途）；明确要求计算或统计这段骑行轨迹速度仍走原授权数据／工具及权限守卫，缺授权仍拒绝。明确基于已有源执行统计／计算的请求（如“请根据已授权的骑行视频轨迹统计骑行速度，可以吗？”）中的礼貌句尾“可以吗”不改变执行语义，仍走原模型、授权数据／工具及权限守卫；数据集是否授权只由本地守卫确认，不采信问题自称“已授权”。
 
-- 无依据通用解释兜底（CT-Q4-GENERAL-FALLBACK-01，FIX3，仅 Qwen4 显式模式）：正常检索、有据引用和原有意图优先；只有显式启用在线 Qwen4、无图文本、原 `knowledge` 结果为 `no_evidence`，且问题明确只问通用概念的定义、成因或原理时才进入。先由本地保守前置筛选，再由 Qwen4 直接生成简短中文解释，返回严格四字段 JSON：`scope`、`subject`、`aspect`、`explanation`（`subject`/`explanation` 不再受概念白名单或固定模板限制；≤40/≤240 字）。普通非追问请求只含固定系统提示与当前问题，不携带文献、历史、图片、数据或工具。上一轮确实成功通用解释后，页面只回交该轮短题目（≤80 字，作为不可信、非证据上下文）；自动、无图、非重复且未命中规范/施工/图像/方法证据/记录/权限/轨迹等守卫的短追问可走 `knowledge/followup`（不调用道路分类器）：先查当前问题，未命中才用“当前问题 + 短题目”再检索，有据照旧引用，仍无依据才交给 Qwen4（不发送引用、记录、工具输出、图片、完整历史）。没有上下文而分类为 `distress/model` 的口语陈述或单独术语，若未明确要求记录/统计/报告且不含通用概念，则返回“你是想了解通用概念，还是要查询具体路况或病害记录？”（`clarify`），不查道路记录；明确记录查询仍走原 `distress` 工具与权限。本地严格校验字段、主体一致性、长度和内容（数值/数量、引用与来源归因、施工建议、规范/等级/风险、控制字符等）后才展示；`scope=refuse` 必须为空主体、`aspect="不适用"`、空解释。页面显示「Qwen4 通用解释 · 未检索到依据」及「非规范引用」，citations 保持为空；模型超时、离线、拒答、含糊、旧格式/额外字段/类型错误/越界内容时保持原拒答。有证据、规范条文/标准值、施工与具体路段养护等级/风险、实际轨迹、未授权数据、图像观察、巡检测速方法守卫和混合请求均不触发；详见 [Qwen4 通用解释记录](a10/qwen4/general-fallback.md)。
+- Qwen4 多轮会话与直接问答（CT-Q4-MULTITURN-01，仅 Qwen4 显式模式）：自动、无图请求中，问候、普通聊天、明确的路面概念及承接/纠正直接由 Qwen4 回答。清晰概念走受约束的 `general_explanation`（仍标「Qwen4 通用解释 · 未检索到依据」「非规范引用」，`plan`/`events` 为空、零引用）；其他普通问答由严格 schema 的 `chat` 路由返回短文。普通问答不调用知识、道路、统计等应用工具；明确规范/出处/标准值、施工与养护等级/风险、实际轨迹/测速方法证据、授权数据查询、图像或混合请求仍走原证据/工具/权限守卫。客户端提交的 `previous`/`general_context`/`history` 会被拒绝；上下文只来自服务端会话，并作为不可信文本。内容守卫仍沿用 FIX3：数值/来源归因/施工建议/规范等级风险/控制字符等越界输出保持原拒答；模型超时、离线或含糊时也不生成假答案。
+- 会话（`agent/conversation.py`）：`POST /session` 创建不可猜 ID（32 字符），`GET /session/<id>` 取回有界短记录，`POST /session/clear` 清除并创建新 ID。默认 TTL 1800 秒（滑动续期）、最多 32 个会话、每会话 20 轮、250,000 字节、总量 4,000,000 字节，进程内 `RLock`；进程重启即丢失。页面用 `sessionStorage` 记住当前 ID，同标签页刷新可恢复；新会话/清除/换数据集隔离历史、`last_tool` 与上下文。只存短问题/答案摘要、标签和工具名/状态；不存引用原文、工具数据、图片或完整工具输出。模型历史只取尾部最多 4 条普通 chat Q&A（问题≤120 字、回答≤600 字），以 `user`/`assistant` 角色发送，不发送引用/工具输出/图片/全历史；遇到工具、澄清或图片条目即停止。
+- 16K 上下文预算（`agent/context_budget.py`）：窗口 16384；服务端用既有 Qwen4 `/tokenize` 对候选路由 JSON（含系统提示、工具、模板、内存短历史）取最大值估算，加 512 输出预留、128 安全余量，有图再加 4096 预留；无分词器时用 UTF-8 字节上界并明确是保守估算。80% 起 UI 提示“上下文接近上限…”但仍放行；超限在调模型前返回 409 `context_limit`，保留旧历史、不自动截断或清空，新建会话可继续。过期/清除的会话 ID 返回 404 `session_expired`，不会无声复活。详见 [Qwen4 多轮会话记录](a10/qwen4/multiturn.md)。
 
 ### 批量导入与失败处理
 
@@ -84,7 +86,7 @@ sh agent/run.sh
 
 采用显式状态机，固定的无环计划便于检查每一步权限与终止条件，无需引入图运行时。先按指定任务、可选 Router 或关键词分类，再生成至多四步的白名单计划，执行后按事件生成摘要。模型仅能选择意图，连接失败退回文献检索，模拟服务的非法工具提议直接拒绝。文献只作文本展示，不能改变计划。自动分类可能有误，可手动选择。
 
-服务端 agent.model.TextCompletion 协议定义 complete(CompletionRequest) → str。Compatible 接收严格的 system、prompt 文本和正整数 max_tokens（均为有限长度，prompt 上限 256 字符），向 OpenAI-compatible Chat Completions 请求非流式文本；构造时校验 URL（HTTPS 或回环 HTTP，禁止凭据、查询和片段）。可选 disable_thinking 仅在请求体附加 chat_template_kwargs.enable_thinking=false，不改变协议或工具能力。HTTP 或连接失败向调用方抛出 httpx 异常，响应缺少有效文本时抛出 ValueError。classify_with 可注入协议替身，并对问题按 240 字符截断。运行中的助手仅将此接口用于意图分类，页面不提供通用生成入口，问答仅展示通过检查的带页码原文。
+服务端 agent.model.TextCompletion 协议定义 complete(CompletionRequest) → str。Compatible 接收严格的 system、prompt 文本和正整数 max_tokens（均为有限长度，prompt 上限 256 字符），向 OpenAI-compatible Chat Completions 请求非流式文本；构造时校验 URL（HTTPS 或回环 HTTP，禁止凭据、查询和片段）。可选 disable_thinking 仅在请求体附加 chat_template_kwargs.enable_thinking=false，不改变协议或工具能力。HTTP 或连接失败向调用方抛出 httpx 异常，响应缺少有效文本时抛出 ValueError。`classify_with` 可注入协议替身，并对问题按 240 字符截断。TextCompletion 的 intent 路径仍只用于意图分类；显式 Qwen4 的结构化 `chat`、通用解释和图片观察是单独约束路由，页面不提供任意自由文本生成入口。
 
 同源 GET /status 提供可选 ID 与能力信息。POST /ask 要求同源 Origin 和 application/json，请求上限 8192 字节，问题 1–500 字符。示例请求如下。
 
@@ -92,7 +94,7 @@ sh agent/run.sh
 {"question":"汇总越线率","dataset":"demo","intent":"cycling"}
 ```
 
-intent 默认 auto，dataset 可省。响应含 intent、routing、plan、events、answer、status。每项事件由服务端记录 tool、status、data。HTTP 400 表示无效输入，403 表示来源或类型不符。HTTP 200 仍需检查各事件，顶层状态只对应最终步骤。
+intent 默认 auto，dataset 可省；`/ask` 可带 `session_id`。`POST /session` 新建、`GET /session/<id>` 取回短历史、`POST /session/clear` 清除并返回新 ID。响应含 intent、routing、plan、events、answer、status，以及 `session_id` 和 `context`（used_tokens、limit_tokens、near_full、allowed、source、message）；会话响应还带短消息与 `turn_count`。HTTP 400 表示无效输入（含伪造历史字段），403 表示来源或类型不符，404 `session_expired` 表示已清除/过期/伪造 ID，409 表示 `context_limit` 或 `session_limit`；服务端不因错误自动清空旧会话。每项事件由服务端记录 tool、status、data。HTTP 200 仍需检查各事件，顶层状态只对应最终步骤。
 
 | 意图 | 范围 |
 | --- | --- |

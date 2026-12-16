@@ -133,7 +133,8 @@ def test_qwen4_requires_loopback_v1_url():
                      api_key="fixture-secret", timeout=5)
     assert ok.disable_thinking is True
     assert "fixture-secret" not in repr(ok) and "fixture-secret" not in str(ok.model_dump())
-    assert [tool["function"]["name"] for tool in qwen4_tools()] == list(INTENTS.json_schema()["enum"])
+    assert [tool["function"]["name"] for tool in qwen4_tools()] == [
+        *INTENTS.json_schema()["enum"], "chat"]
 
 
 def test_qwen4_text_tool_call_uses_local_tools_only():
@@ -150,7 +151,8 @@ def test_qwen4_text_tool_call_uses_local_tools_only():
         assert body["max_tokens"] == 64
         assert body["tool_choice"] == "required" and body["parallel_tool_calls"] is False
         assert body["chat_template_kwargs"] == {"enable_thinking": False}
-        assert {tool["function"]["name"] for tool in body["tools"]} == set(INTENTS.json_schema()["enum"])
+        assert {tool["function"]["name"] for tool in body["tools"]} == {
+            *INTENTS.json_schema()["enum"], "chat"}
         assert [m["role"] for m in body["messages"]] == ["system", "user"]
         assert isinstance(body["messages"][1]["content"], str)
         assert "synthetic-central" not in json.dumps(body) and "citations" not in json.dumps(body)

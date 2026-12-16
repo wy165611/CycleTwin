@@ -135,14 +135,27 @@ def test_fault_recovery(app, fault):
 
 
 def test_context_boundaries(app):
-    previous = dict(intent="knowledge", question="巡检照片", dataset="demo")
     query = dict(question="再查一次", dataset="demo")
-    assert app.post("/ask", json=query).json()["status"] == "no_evidence"
-    result = app.post("/ask", json=dict(query, previous=previous)).json()
+    fresh = app.post("/session", json={}).json()
+    sid = fresh["session_id"]
+    assert app.post("/ask", json=dict(query, session_id=sid)).json()["routing"] == "clarify"
+    for bad in ({"previous": {"question": "巡检照片", "dataset": "demo", "intent": "knowledge"}},
+                {"general_context": {"question": "坑槽"}}, {"intent": "shell"},
+                {"dataset": "../file"}):
+        assert app.post("/ask", json=dict(query, session_id=sid, **bad)).status_code == 400
+    first = app.post("/ask", json=dict(question="文献中的巡检照片", dataset="demo", session_id=sid)).json()
+    assert first["routing"] == "model" and first["status"] == "ok"
+    result = app.post("/ask", json=dict(query, session_id=sid)).json()
     assert result["routing"] == "context" and result["status"] == "ok"
-    for bad in ({"previous": previous}, {"intent": "shell"}, {"dataset": "../file"}):
-        assert app.post("/ask", json=dict(query, previous=previous | bad)).status_code == 400
-    result = app.post("/ask", json=dict(query, dataset=None, previous=previous)).json()
+    saved = app.get(f"/session/{sid}").json()
+    assert saved["turn_count"] == 3 and len(saved["messages"]) == 3
+    for message in saved["messages"]:
+        assert message["result"]["history_only"] is True
+        assert "events" in message["result"] and all("data" not in event for event in message["result"]["events"])
+    replacement = app.post("/session/clear", json={"session_id": sid}).json()
+    assert replacement["session_id"] != sid and replacement["messages"] == []
+    assert app.get(f"/session/{sid}").status_code == 404
+    result = app.post("/ask", json=dict(query, session_id=replacement["session_id"])).json()
     assert result["routing"] == "clarify"
 
 

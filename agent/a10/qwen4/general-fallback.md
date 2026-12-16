@@ -1,5 +1,7 @@
 # CT-Q4-GENERAL-FALLBACK-01-FIX3｜普通追问承接通用解释，不跳到病害数据
 
+> 历史基线说明：本报告记录 FIX3（`40beb05`）时的客户端短上下文方案；CT-Q4-MULTITURN-01 起改为服务端会话并直接 Qwen4 多轮短答，旧 `general_context` / `knowledge/followup` 客户端接口已取消，最新口径见 [multiturn.md](multiturn.md)。
+
 - 日期：2026-12-16（Asia/Shanghai）。
 - 叠加基线：`feat/agent-qwen4` = `dc95335086faccbb1a03676cff20e4e6b3ea1e34`；同一草稿 PR #17，head 分支为 `feat/agent-general-fallback`，不合并。FIX2 前驱为 `fed7814e8d96b68fe336cd67d6f61220785b7a56`，本次提交的精确 head SHA 见 PR #17 与本轮报告。
 - 本报告只记录合成数据验收；不含密钥、主机地址、真实私件、真实道路数据或权重。
