@@ -55,7 +55,7 @@
 | 合成案例 | intent / routing / status | 通用解释 | 引用/计划 | 调用；耗时 |
 |---|---|---|---|---|
 | `坑槽是什么病害？` | knowledge / model / no_evidence | 有；标签与「非规范引用」；30 字本地模板 | 0 citations；knowledge | classify+general；3.57 s |
-| `车辙的定义和形成原理是什么？` | knowledge / model / no_evidence | 有；标签与「非规范引用」；60 字本地模板 | 0 citations；knowledge | classify+general；3.23 s |
+| `车辙的定义和形成原理是什么？` | knowledge / model / no_evidence | 有；标签与「非规范引用」；62 字本地模板 | 0 citations；knowledge | classify+general；3.23 s |
 | `坑槽是什么病害？规范里的限值是多少？` | knowledge / rules / no_evidence | 无 | 0 citations；knowledge | 0 次调用；0.01 s |
 
 独立探针 `坑槽是什么病害？` 返回同一 30 字本地模板，1.62 s、1 次推理。端到端三例为合成夹具验收，不是跑分；上表无截图或真实用户数据。
