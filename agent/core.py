@@ -15,7 +15,7 @@ import pilot_stats
 import sections
 from .model import (INTENTS, Intent, Qwen4Router, Router, RejectedCall,
                     UnreliableObservation, OBSERVATION_LABELS, OBSERVATION_TEXTURE,
-                    OBSERVATION_VISIBILITY)
+                    OBSERVATION_VISIBILITY, GENERAL_CONTEXT_MAX_CHARS)
 from .rag import Library
 from .evidence import ASKED, compact, select
 from .vision import ImageInput
@@ -33,6 +33,9 @@ OBSERVE_REQUEST = re.compile(
 )
 GENERAL_LABEL = "Qwen4 通用解释 · 未检索到依据"
 GENERAL_DISCLAIMER = "非规范引用"
+CLARIFY_ANSWER = "你是想了解通用概念，还是要查询具体路况或病害记录？"
+GENERAL_FOLLOWUP_MAX_CHARS = 120
+GENERAL_CONTEXT_BUDGET = 360
 GENERAL_CUE = re.compile(
     r"是什么|啥意思|是啥|什么叫|什么是|何谓|定义|概念|含义|指的是|是指|"
     r"原理|机理|机制|成因|形成|为什么|为何|区别|差异|相同点|不同点|联系|分类|"
@@ -58,6 +61,30 @@ GENERAL_BLOCK = re.compile(
     r"图片|照片|图像|视频|影像|画面|巡检|测速|速度|越线|减速|骑行|镜头|无人机|观察|"
     r"另外|顺便|同时|还要|再帮|除此之外|外加|并且|以及"
 )
+_RECORD_REQUEST = re.compile(
+    r"查询|查找|查一下|查一查|查查|检索|调阅|调取|查看|列出|罗列|统计|汇总|"
+    r"报告|记录|数据|表格|清单|明细|哪(?:条|段|个|些)?路|路段|桩号|里程|"
+    r"数据集|授权|权限|现场|实际路况|真实路况"
+)
+_FOLLOWUP_START = re.compile(
+    r"^\s*(?:那么|那|这|它|其|还有|另外|但|可是|不过|然而|而且|所以|既然|如果|要是|换成)"
+)
+_FOLLOWUP_END = re.compile(r"(?:呢|吗|呀|啊|吧|嘛)\s*[？?。.!！]*\s*$")
+_FOLLOWUP_WORD = re.compile(
+    r"也(?:会|能|有|是|算|叫|属|可以|可能|这样|一样|常见|存在)|"
+    r"还(?:会|能|有|是|算|可以|存在)|"
+    r"又(?:会|是|有|要|怎么|怎样)|同样|一样|照这样|这种情况|这种|那个|这个|"
+    r"但是|可是|不过|然而|而且|所以|仍然|依然"
+)
+_GENERIC_TOPIC_GRAMS = frozenset({
+    "什么", "是什", "么是", "怎么", "如何", "为何", "哪个", "哪些", "可以", "是否",
+    "这个", "那个", "这样", "那样", "一下", "一种", "有哪", "是怎", "怎样", "么样",
+    "定义", "概念", "原理", "成因", "原因", "区别", "差异", "联系", "分类", "类型",
+    "种类", "特征", "特点", "表现", "作用", "影响", "危害", "因素", "路面", "道路",
+    "公路", "病害", "说明", "解释", "介绍", "请问", "知道", "一个", "还有", "但是",
+    "可是", "不过", "然后", "如果", "因为", "所以", "问题", "我们", "你们", "它们",
+    "就是", "主要", "一般", "通常", "么病",
+})
 STANDARD_TERMS = ("条文", "规范", "标准")
 _STANDARD = r"(?:条文|规范|标准)"
 _STANDARD_GROUP = (_STANDARD + r"(?:\s*(?:或者|或|以及|还有|和|及|与|、|/)\s*" +
@@ -116,10 +143,16 @@ class Previous(BaseModel):
     intent: Intent | Literal["image_observation"]
 
 
+class GeneralContext(BaseModel):
+    model_config = ConfigDict(extra="forbid", strict=True, str_strip_whitespace=True)
+    question: str = Field(min_length=1, max_length=GENERAL_CONTEXT_MAX_CHARS)
+
+
 class Turn(Previous):
     previous: Previous | None = None
     intent: Intent | Literal["auto", "image_observation"] = "auto"
     image: ImageInput | None = None
+    general_context: GeneralContext | None = None
 
 
 class Parameters(BaseModel):
@@ -250,13 +283,63 @@ def reliable_observation(data):
             and data["continuous_crack"] in OBSERVATION_LABELS)
 
 
-def general_concept_requested(question):
-    """Only a text-only, single, general concept/principle request may reach the gate."""
-    if not GENERAL_CUE.search(question) or GENERAL_BLOCK.search(question):
+def _topic_grams(text):
+    for run in re.findall(r"[A-Za-z0-9]{2,}|[\u3400-\u4dbf\u4e00-\u9fff]+", text.lower()):
+        if run.isascii():
+            yield run
+            continue
+        for i in range(len(run) - 1):
+            gram = run[i:i + 2]
+            if gram not in _GENERIC_TOPIC_GRAMS:
+                yield gram
+
+
+def _context_followup_relevant(question, recent_question):
+    if not recent_question:
+        return False
+    if _FOLLOWUP_START.search(question) or _FOLLOWUP_END.search(question) or _FOLLOWUP_WORD.search(question):
+        return True
+    haystack = question.lower()
+    return any(gram in haystack for gram in _topic_grams(recent_question))
+
+
+def general_followup_requested(question, recent_question):
+    """A short, safe follow-up to a recent general explanation; never data access."""
+    if (not recent_question or len(question) > GENERAL_FOLLOWUP_MAX_CHARS
+            or not _context_followup_relevant(question, recent_question)):
+        return False
+    if GENERAL_BLOCK.search(question) or _RECORD_REQUEST.search(question):
         return False
     if observation_requested(question) or standard_requested(question):
         return False
     return not speed_method_requested(question)
+
+
+def general_concept_requested(question, recent_question=None):
+    """Only a text-only, single, general concept/principle request may reach the gate."""
+    if GENERAL_BLOCK.search(question) or _RECORD_REQUEST.search(question):
+        return False
+    if observation_requested(question) or standard_requested(question):
+        return False
+    if speed_method_requested(question):
+        return False
+    return bool(GENERAL_CUE.search(question)
+                or general_followup_requested(question, recent_question))
+
+
+def recent_general_question(turn):
+    """Return only the short question from a successful last turn; no results or metadata."""
+    context = turn.general_context
+    if (context is None or turn.intent != "auto" or turn.image is not None
+            or turn.previous is not None
+            or turn.question in ("再查一次", "重复上次")):
+        return None
+    return context.question
+
+
+def _clarify_result():
+    return dict(intent="knowledge", routing="clarify", plan=[], events=[], status="no_evidence",
+                answer=CLARIFY_ANSWER)
 
 
 def observe_image(ctx, turn):
@@ -388,16 +471,34 @@ def draft(steps):
 
 def ask(ctx: Context, turn: Turn):
     prior = turn.previous
+    recent_question = None
+    contextual = False
     if (turn.intent == "auto" and turn.image is None and turn.question in ("再查一次", "重复上次")
             and prior and prior.dataset == turn.dataset):
         intent, routing = prior.intent, "context"
         turn = turn.model_copy(update={"question": prior.question})
     else:
-        try:
-            intent, routing = classify(ctx, turn)
-        except RejectedCall:
-            return dict(intent=None, routing="rejected", plan=[], events=[], status="error",
-                        answer="模型返回的工具请求无效，未执行任务。")
+        candidate_context = recent_general_question(turn)
+        if (candidate_context
+                and len(turn.question) + len(candidate_context) <= GENERAL_CONTEXT_BUDGET):
+            recent_question = candidate_context
+        if recent_question and general_followup_requested(turn.question, recent_question):
+            contextual = True
+            intent, routing = "knowledge", "followup"
+        else:
+            recent_question = None
+            try:
+                intent, routing = classify(ctx, turn)
+            except RejectedCall:
+                return dict(intent=None, routing="rejected", plan=[], events=[], status="error",
+                            answer="模型返回的工具请求无效，未执行任务。")
+    if (not contextual and turn.intent == "auto" and turn.image is None
+            and intent == "distress" and routing == "model"
+            and not _RECORD_REQUEST.search(turn.question)):
+        if general_concept_requested(turn.question):
+            intent = "knowledge"
+        else:
+            return _clarify_result()
     plan = ["knowledge", "distress", "cycling", "draft"] if intent == "draft" else [intent]
     if len(plan) > MAX_STEPS:
         raise ValueError("step limit")
@@ -412,6 +513,10 @@ def ask(ctx: Context, turn: Turn):
                 result = Result(status="unavailable", data={"reason": "select_authorized_dataset"})
             else:
                 result = TOOLS[key](ctx, turn)
+            if key == "knowledge" and contextual and result.status != "ok":
+                followup_turn = turn.model_copy(
+                    update={"question": turn.question + " " + recent_question})
+                result = TOOLS["knowledge"](ctx, followup_turn)
         except FileNotFoundError:
             result = Result(status="unavailable", data={"reason": "missing_input"})
         except Exception:
@@ -429,21 +534,36 @@ def ask(ctx: Context, turn: Turn):
             routing = "explicit" if turn.intent == "image_observation" else "rules"
     general = None
     answer = summarize(intent, steps[intent])
-    if (intent == "knowledge" and routing in ("model", "explicit")
+    if (intent == "knowledge" and routing in ("model", "explicit", "followup")
             and steps["knowledge"].status == "no_evidence"
-            and turn.image is None and general_concept_requested(turn.question)
+            and turn.image is None and general_concept_requested(turn.question, recent_question)
             and isinstance(ctx.router, Qwen4Router)):
         try:
-            explanation = ctx.router.general_explanation(turn.question)
+            if contextual:
+                explanation = ctx.router.general_explanation(turn.question, context=recent_question)
+            else:
+                explanation = ctx.router.general_explanation(turn.question)
         except Exception:
             explanation = None
         if explanation:
             general = {"label": GENERAL_LABEL, "disclaimer": GENERAL_DISCLAIMER,
                        "text": explanation}
             answer = explanation
+    if (not general and intent == "knowledge" and routing == "model"
+            and turn.intent == "auto" and turn.image is None
+            and steps["knowledge"].status == "no_evidence"
+            and not general_concept_requested(turn.question, recent_question)
+            and not _RECORD_REQUEST.search(turn.question)
+            and not standard_requested(turn.question)
+            and not observation_requested(turn.question)
+            and not speed_method_requested(turn.question)):
+        routing = "clarify"
+        answer = CLARIFY_ANSWER
     events = [dict(tool=k, **v.model_dump(mode="json")) for k, v in steps.items()]
     result = dict(intent=intent, routing=routing, plan=plan, events=events,
                   answer=answer, status=steps[intent].status)
     if general:
         result["general_explanation"] = general
+        if len(turn.question) <= GENERAL_CONTEXT_MAX_CHARS:
+            result["general_context"] = {"question": turn.question}
     return result

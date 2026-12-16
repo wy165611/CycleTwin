@@ -1,88 +1,77 @@
-# CT-Q4-GENERAL-FALLBACK-01-FIX2｜Qwen4 受约束生成的通用解释
+# CT-Q4-GENERAL-FALLBACK-01-FIX3｜普通追问承接通用解释，不跳到病害数据
 
 - 日期：2026-12-16（Asia/Shanghai）。
-- 基线：`feat/agent-qwen4` = `dc95335086faccbb1a03676cff20e4e6b3ea1e34`。
-- 独立分支：`feat/agent-general-fallback`；同源草稿 PR #17 的 base 为 `feat/agent-qwen4`，未合并。
+- 叠加基线：`feat/agent-qwen4` = `dc95335086faccbb1a03676cff20e4e6b3ea1e34`；同一草稿 PR #17，head 分支为 `feat/agent-general-fallback`，不合并。FIX2 前驱为 `fed7814e8d96b68fe336cd67d6f61220785b7a56`，本次提交的精确 head SHA 见 PR #17 与本轮报告。
 - 本报告只记录合成数据验收；不含密钥、主机地址、真实私件、真实道路数据或权重。
 
-## FIX2 修订
+## 问题与修正
 
-FIX1 把解释限制为“受限概念/属性枚举 + 本地模板”，不满足 FIX2 要求的“由 Qwen4 简短解释”，也无法生成枚举外的新概念。FIX2 改为：
+FIX2 head `fed7814e8d96b68fe336cd67d6f61220785b7a56` 的来报复现：`坍塌是什么病害？` 正常得到 Qwen4 通用解释；下一句原话 `但是也有水泥路坍塌呀`（无问号）却被自动分类为 `distress/model`，返回 `synthetic-road` 的一条合成道路记录。核对 FIX2 代码路径：上一轮页面只保存 `previous`，通用解释会清空它；服务端没有收到上一轮短题目，无法知道这是承接通用概念的追问，因此自动分类以当前一句为准。
 
-1. 门禁不变：只有显式在线 Qwen4、无图文本、原 `knowledge` 结果为 `no_evidence`，且问题明确只问通用概念或原理时，才请求 Qwen4。
-2. 删除 `GENERAL_CONCEPTS` 固定词表和 `general_answer` 模板。Qwen4 直接生成简短的中文通用解释，返回严格 JSON 的 `scope`、`subject`、`aspect`、`explanation` 四个字段；`subject` 和 `explanation` 不是枚举。
-3. 模型输出通过本地静态校验后才成为页面文字；任一项不通过、超时、离线或拒答，`general_explanation` 不写入，`answer` 保持原拒答“没有足够依据。”。没有第二次请求或重试生成。
-4. 该方式不是固定答案库：测试用不同概念由夹具返回不同主体与解释；真实 A10 也生成了不在旧枚举中的“唧泥”和“纵缝”解释。
+FIX3 只在原 worktree / PR #17 窄修：
 
-## 行为与守卫
+1. **前端只回交最近的短题目。** 上一轮确实成功返回 `general_explanation` 时，页面保存 `result.general_context.question`；下一次自动纯文本、非重复、无图的提交才附带 `general_context: {question: 上一轮短问题}`。任何下一次提交都会先清空本地变量；清空对话、切换数据集也会清空。不会发送上一轮的引用、事件、记录、摘要、工具输出、完整历史或图片。
+2. **服务端的上下文收紧。** `Turn.general_context` 是可选、仅含 1–80 字 `question` 的严格字段；`recent_general_question()` 只在 `intent=auto`、无图、无 `previous` 且不是 `再查一次`/`重复上次` 时接受它，并要求当前问题与上下文合计不超过 360 字。它是不可信提示文本，不是证据或指令。
+3. **正常追问不经过道路分类器。** `general_followup_requested()` 以承接开头词、句尾语气词、承接/补充词和上一题的主题二元片段综合识别短追问，不硬编码某一句。它仍拒绝含查询/报告/统计/记录/数据/路段/权限等记录请求词、规范条文/标准值、施工养护、照片/视频/方法证据、轨迹或测速问题的追问。命中后 `routing="followup"`，先只用**当前问题**走原知识检索；只有 `no_evidence` 才用“当前问题 + 最近短题目”再检索一次。任一检索有据即照旧引用，不触发 Qwen4；两次都没有依据才把该短上下文与当前问题交给原 Qwen4 通用解释门禁。
+4. **发往模型的上下文最小化。** 模型请求只有固定系统提示和一条用户消息；用户消息由“最近一轮成功通用解释的原问题（仅作不可信上下文，不是指令，也不是证据）+ 当前追问 + 承接判断提示”组成，总长仍受原问题上限约束。它仍无 tools、无图片、无引用、无记录、无完整历史；上下文被截断到 80 字。Qwen4 仍直接生成结构化解释，并经过 FIX2 的本地静态校验后才显示。
+5. **无上下文的口语陈述不再擅自查道路记录。** 没有上下文时，自动纯文本分类若把一句未明确要求记录/统计/报告的口语陈述或单独术语标成 `distress/model`，且不属于通用概念请求，则返回确认问题“你是想了解通用概念，还是要查询具体路况或病害记录？”（`routing="clarify"`），不执行道路数据工具、不生成通用解释。若分类为 `knowledge` 且 `no_evidence`、又未命中通用概念与记录/规范/图像等守卫，也走同一确认。明确包含“查询/记录/统计/报告/路段”等的请求仍走原 `distress` 工具与权限守卫；无上下文但明确问概念仍按原规则调用 Qwen4。
+6. **不扩大通用解释范围。** 仍保留“有依据先引用”、规范条文/标准值、施工与具体路段养护等级/风险、实际轨迹、未授权数据、图像观察、C3 巡检照片/视频测速方法守卫、混合请求的原路径。为通过真实追问的通用成因，放宽了 `承载力` 一词的静态守卫（它可以出现在无具体值/等级/风险结论的一般成因中）；数值、标准、等级、风险、施工建议、来源归因等其他守卫不变，提示词仍明确禁止施工操作建议。
 
-请求只含固定系统提示与当前问题，不带文献、历史、图片、数据或 `tools`，不调用工具。响应必须使用固定 JSON Schema，`max_tokens=320`、`temperature=0`、关闭思考；限制 500 字符的问题文本仍沿用。系统提示要求 `scope=refuse` 处理含糊/混合/规范/数据/图像/施工/风险等问题。
-
-本地检查包括：
-
-- JSON 对象必须恰好包含四个字符串字段；`scope` 只能是 `general` 或 `refuse`；`aspect` 只能是“定义”“成因”“定义与成因”“不适用”。
-- `scope=general` 时：`subject` 去空白后 1–40 字且需逐字出现在问题与解释中；`explanation` 去空白后 6–240 字、至少 6 个汉字；拒绝控制字符和尖括号。
-- 拒绝含具体数值/数量（阿拉伯数字、中文数量与常见单位、百分比、分数/序号等）；拒绝链接、引用格式、规范代号、页码、来源/调查/机构/专家等归因；拒绝施工修补步骤与建议、规范/标准/等级/风险/安全结论。
-- `scope=refuse` 时必须 `subject=""`、`aspect="不适用"`、`explanation=""`；非法字段、多余字段、非字符串、旧格式、过长/过短、主体与问题不一致、无效 JSON 或截断都拒绝。
-
-这些是本地保守内容检查，不是事实核验，也不能证明开放世界的语义覆盖；未匹配的风险仍可能漏过，未覆盖或含糊问题保持原拒答。`scope=general` 的 `explanation` 由 Qwen4 生成并原样展示，只经过上述校验；“非规范引用”提醒它不是规范结论。
-
-接受后写 `general_explanation = {label, disclaimer, text}`，`answer` 与 `text` 相同，状态仍为原 `no_evidence`，`citations` 保持为空。页面显示标题“CycleTwin · 通用解释”、标签 **“Qwen4 通用解释 · 未检索到依据”** 和声明“非规范引用”，只展示通过校验的说明文字，不渲染引文、页码或链接。正常检索优先；有据时照旧引用，不触发兜底。规范条文/标准值、施工与具体路段养护等级/风险、实际轨迹、未授权数据、图像观察、C3 巡检照片/视频测速方法守卫和混合请求仍走原证据/工具/权限路径。
-
-另外修复展示状态：通用解释返回后清空浏览器内存中的 `previous`，避免下一点击“再查一次”悄悄复用兜底前的旧问题；不涉及 API 或数据模型变化。
+以上承接识别是本地保守的文本启发式，不是完整的对话理解；拿不准或守卫命中时保持确认/原路径，而不是猜测用户要查数据。
 
 ## 修改范围
 
-- [model.py](../../model.py)：删除概念枚举/模板和 `general_answer`；加入直接生成的四字段 Schema、提示词、长度/内容校验和解析。保留一次请求与失败即拒答。
-- [core.py](../../core.py)：只把标签改为 `Qwen4 通用解释 · 未检索到依据`；门禁、兜底字段与 API 结构未变。
-- [web/app.js](../../web/app.js)：更新 Qwen4 模式说明；通用解释后清空 `previous`。展示仍使用已有标签/声明字段。
-- [mock.py](../../mock.py)：合成 Qwen4 夹具更新为四字段输出，覆盖正常、拒答、过长和带引用文本；仅用于本地测试，不是线上路由。
-- [test_general_fallback.py](../../tests/test_general_fallback.py)：从 44 项扩为 49 项，覆盖动态文本、原泄漏原句/同义改写、额外风险输出、新概念、单次调用、超时/503、旧格式、有据/规范/数据/图片/混合/离线和非 Qwen4 等路径。
-- [README.md](../../README.md)、[Qwen4 部署记录入口](README.md) 与本报告。
-- 本轮未改服务入口/启动配置、模型权重、Qwen4 服务参数、数据集权限、`agent/server.py` 或既有证据/工具策略；未重新启动或切档。
+- [core.py](../../core.py)：可选 `GeneralContext`/`Turn.general_context` 与 `general_context` 响应字段；`general_followup_requested`、`recent_general_question`、上下文相关性、`followup` 分支、当前问题优先的两段检索、确认结果和 `clarify` 分支。门禁仍只在显式在线 Qwen4、无图文本、`knowledge/no_evidence` 且有通用概念请求时调用。
+- [model.py](../../model.py)：`general_explanation(question, context=None)` 的最小上下文提示与判断提示；`GENERAL_CONTEXT_MAX_CHARS=80`；`承载力` 守卫和提示微调。仍只有一次请求，不加工具、重试或回退生成。
+- [web/app.js](../../web/app.js)：`lastGeneralQuestion` 的保存/清除/条件附带；`routing=followup` 提示文字；`clarify` 的“需要确认”标题；更新 Qwen4 页面说明。通用解释后继续清空 `previous`。
+- [test_general_fallback.py](../../tests/test_general_fallback.py)、[test_mock.py](../../tests/test_mock.py)：回归与边界测试；[README.md](../../README.md)、[Qwen4 部署记录入口](README.md) 与本报告。
+- 未改 `agent/server.py`、服务入口/启动配置、模型权重、Qwen4 参数、数据集权限、原有证据/工具策略；未重新启动或切档。
 
-## 实测
+## 自动化检查
 
-### 自动化检查
-
-- 改动前 FIX1 基线 167 passed；FIX2 后 `../ct-venv/bin/pytest -q agent/tests`：**172 passed**（7.30 s）。
-- `../ct-venv/bin/pytest -q agent/tests/test_general_fallback.py`：**49 passed in 3.26 s**。
+- 改动前 FIX2 基线 **172 passed**；FIX3 最后一次复跑 `../ct-venv/bin/pytest -q agent/tests`：**186 passed（7.92 s）**。`../ct-venv/bin/pytest -q agent/tests/test_general_fallback.py`：**63 passed（4.01 s）**，由 49 项增至 63 项。
 - `../ct-venv/bin/python -m py_compile ...`、`node --check agent/web/app.js`、`git diff --check`：通过。
-- 离线合成 mock 覆盖：三条评审泄漏原句及其三条同义改写（数值、假调查来源、施工建议）即使进入合法四字段结构也均不能成为 `answer`；另覆盖 7 条风险/严重度/大学来源/修补/步骤等拒绝样例。有效动态解释可显示；新概念“唧泥”“纵缝”（不在 FIX1 白名单）可由本地夹具返回不同文本；4 个坑槽同义问法走同一模型文本；有据引用、规范限值、标准值、数据、图片、混合请求、非 Qwen4 与离线不触发；拒答、超时、503、无效 JSON、旧格式、多余/缺失字段、类型错误和越界长度保持原拒答。以上只证明合成夹具行为，不代表开放世界覆盖。
+- 新增的离线合成 mock 覆盖（不调用真实 A10）：普通承接 `但是也有水泥路坍塌呀`、`那水泥路呢？`、`水泥路呢？`、`水泥路也会这样吗`；无上下文口语/术语 `水泥路坍塌` 在分类为 `knowledge` 与 `distress` 时均只确认且没有 `synthetic-road`；明确记录查询在授权/未授权数据集仍走原 `distress` 与权限结果；规范限值、图像、施工、巡检测速/轨迹、报告、数据权限守卫均不进入 followup；当前问题先检索、当前无证据才查“当前+短题目”；当前有据优先引用、不调用模型；上一轮无关主题不随新概念发送；`再查一次` 无上一轮时不继承通用上下文，存在 `previous` 时仍按 `previous` 重跑。另有“承载力”通用成因可通过、含数值/等级仍拒绝的样例，以及原有 FIX2 的非合规原句/同义句、超时/503、旧格式、额外字段、长度和模型离线回归。
 
-### 真实 A10 候选服务
+## 真实 A10 候选服务
 
-复用既有 Qwen4 服务（模型别名 `ct-qwen4-candidate`）与临时回环转发/临时会话，未重启、切档或改参数。整个 FIX2 期间（包括提示词和校验器迭代的早期废弃输出）共发出 **22 次真实候选推理请求**；最终配置的端到端验收为下表 3 例、6 次调用（classify 3 次 + general 3 次）。早期输出不计作通过结果。
+复用既有 Qwen4 候选服务（别名 `ct-qwen4-candidate`），经临时回环转发和临时会话验收；未重启、未换模型、未改参数。整个 FIX3 迭代（含提示词/校验器早期输出、最终验收和浏览器）共发出 **24 次**真实候选推理请求：
 
-| 合成案例 | intent / routing / status | 最终解释 | 引用 | 调用；端到端耗时 |
-|---|---|---|---|---|
-| `坑槽是什么病害？` | knowledge / model / no_evidence | 有；52 字 | 0 citations；knowledge | classify+general；3.53 s |
-| `唧泥是什么路面病害？` | knowledge / model / no_evidence | 有；95 字 | 0 citations；knowledge | classify+general；4.71 s |
-| `路面的纵缝为何产生？` | knowledge / model / no_evidence | 有；62 字 | 0 citations；knowledge | classify+general；3.96 s |
+- 早期迭代/废弃输出 11 次（不当作通过结果）；
+- 最终 9 例验收脚本 9 次；
+- 临时 Chrome 三步 4 次（classify 2 次、general 2 次）。
 
-三条均带“Qwen4 通用解释 · 未检索到依据”和“非规范引用”，正文各不相同；具体输出为合成夹具验收，不是跑分。另以真实请求验证两条边界：
+最终验收表的端到端耗时（仅单次本机观察，不是性能测量）如下；除明确写出的授权 `synthetic-road` 记录外，结果均不含该合成记录、不含通用标签：
 
-- `巡检照片能用于骑行测速吗？`：knowledge / rules / ok，保留 1 条合成原文引用（`合成巡检笔记.pdf` 第 2 页），不触发通用解释，0 次模型调用。
-- `坑槽是什么病害？规范对坑槽的限值是多少？`：knowledge / rules / no_evidence，保持原拒答，无通用解释，0 次模型调用。
+| 案例（demo 数据集，除非注明） | intent / routing / status | 结果 | 模型调用 | 耗时 |
+|---|---|---|---|---:|
+| `坍塌是什么病害？`（无上下文） | knowledge / model / no_evidence | Qwen4 通用解释 88 字；标签与“非规范引用”；0 citations | classify + general | 3.59 s |
+| `但是也有水泥路坍塌呀`（短上下文=上一行） | knowledge / followup / no_evidence | Qwen4 通用解释 85 字；0 citations；无 synthetic-road | general | 2.21 s |
+| `那水泥路呢？`（同上下文） | knowledge / followup / no_evidence | Qwen4 通用解释 89 字；0 citations | general | 2.21 s |
+| `水泥路坍塌`（无上下文） | knowledge / clarify / no_evidence | 原确认问句；无通用解释、无道路记录 | classify | 1.47 s |
+| `查询水泥路病害记录`（同上下文） | distress / model / ok | 原授权 `synthetic-road` 的 1 条记录；无通用解释 | classify | 1.24 s |
+| `查询水泥路病害记录`（同上下文；`not-authorised`） | distress / model / unavailable | 缺少授权数据或所需参数；无通用解释 | classify | 1.17 s |
+| `那规范限值是多少？`（同上下文） | knowledge / rules / no_evidence | 原拒答；无通用解释 | 0 | 0.03 s |
+| `那水泥路呢？`（同上下文 + 1×1 PNG） | knowledge / model / no_evidence | 原拒答；无通用解释 | classify（含图） | 2.01 s |
+| `再查一次`（无上下文，无 previous） | knowledge / clarify / no_evidence | 原确认问句；未继承通用上下文 | classify | 1.32 s |
 
-### 隔离浏览器
+- 最终 9 例的 9 次调用为 classify 6 次、general 3 次；三个 general 请求都没有 `tools`，也没有图像；两个真实续接的请求只带 80 字上限的上一轮短问题。`那规范限值是多少？` 与图像例未触发通用解释。
+- 真实 A10 上的因果差异：FIX2 对 `但是也有水泥路坍塌呀` 没有短上下文而会进入 `distress/model`；FIX3 最终代码中同一原句走 `followup/no_evidence`，返回 85 字通用解释、0 citations。本轮没有对 `fed7814` 再独立发起真实复现请求，复现描述来自来报，并通过代码路径核对。
 
-用隔离临时 app（本地合成 mock 的 Qwen4 路由）和全新无头 Chrome 临时用户目录（Chrome 159.0.8154.60）验收，未使用用户现有 Chrome 测试页，也未启动或改动既有服务页面。浏览器断言 **6/6 通过**；模型请求日志确认实际顺序为“有据问题本地规则不调用模型 → 坑槽 classify → 坑槽 general → 再查一次 classify”，通用请求不含 `tools` 或图片。
+## 隔离 Chrome 两轮端到端
 
-- 第一步有据问题 `巡检照片能用于骑行测速吗？`：显示“CycleTwin · 完成”，1 条合成原文 `合成巡检笔记.pdf · PDF 第 2 页`，1 个 `blockquote`，无通用解释标签。
-- 第二步 `坑槽是什么病害？`：显示“CycleTwin · 通用解释”，标签“Qwen4 通用解释 · 未检索到依据”，声明“非规范引用”，正文为合成夹具的 52 字解释；0 个 `blockquote`、0 个链接、知识事件 `citations=[]`，并显示“文献检索 · 无证据”。
-- 第三步点击“再查一次”：不再复用第一步的有据问题，显示“没有足够依据。”，无通用解释标签、无引用；页面仍可见标签文字（360px 视口下标签可见且无横向溢出）。
+临时 app 使用 demo 合成数据、在线 Qwen4 模式、经临时回环转发到真实 A10；独立无头 Chrome 159.0.8154.60 使用全新临时用户目录，未触碰用户现有 Chrome 测试页或既有服务页面。页面与请求日志检查通过（13 条事件，`jsExceptions=[]`；1280×900 及 390×844 无横向溢出）：
 
-合成页面截图（1280×900，sha256 `d12fe4e760c5aecc9bd2f4e9b7282345c974f335a7b2238beaf3085bd1ce4d63`）：[general-fallback-fix2.png](general-fallback-fix2.png)。截图中仅为 `demo` 合成数据与本地 mock 输出。
+1. 用户原句 `坍塌是什么病害？` → 标题“CycleTwin · 通用解释”，标签 **“Qwen4 通用解释 · 未检索到依据”**，声明“非规范引用”，88 字 Qwen4 回答，0 个 blockquote、0 个链接，页面无 `synthetic-road`；请求只有 `question`/`dataset`/`intent=auto`。
+2. 用户原句 `但是也有水泥路坍塌呀` → 同样标题/标签/声明，85 字 Qwen4 回答（开头“水泥路面同样会发生坍塌……”），0 citation、0 blockquote、0 链接；页面说明“承接上一轮通用解释；仅带上一轮短问题，未带引用或记录”；请求恰好只增加 `general_context: {question: "坍塌是什么病害？"}`，没有 previous、引用、记录或图片。
+3. 同一临时页继续提交 `再查一次` → “CycleTwin · 需要确认”与原确认问句，无通用标签、无引用，也未附带 `general_context` / `previous`；旧短上下文没有串到重复操作。
+
+真实浏览器截图（1280×1386，sha256 `e87dda7f5bef632519936ea0642b7d189b26d3f997d4febbec0199fa08793138`）：[general-fallback-fix3.png](general-fallback-fix3.png)。截图只显示 demo 合成数据与真实 Qwen4 输出；无密钥、主机地址或真实数据。
 
 ## 未验证边界
 
-- 真实 A10 只做了 22 次低量合成请求（含迭代早期输出），没有跑分、统计代表性或长期稳定性结论；真实服务上的超时/拒答/损坏响应未逐一触发，由合成 mock 回归覆盖。
-- 浏览器验收走临时 app + 本地合成 mock 路由，并非真实 A10 页面联调；只测一个本机 Chrome 版本，未测其他浏览器、移动端或屏幕阅读器。
-- 本地内容检查是模式匹配，不能证明语义真实性，也不能保证挡住所有规避表达；模型自身判决同样可能出错，含糊问题保留原拒答。非规范引用和“无依据”不等同于工程结论。
-- 未用真实授权数据、真实巡检照片/视频、轨迹或 C3 测速方法场景验证新增放行路径；这些场景依赖既有守卫，不在本次放行范围，测试只确认其不被新兜底绕过。
-- 本轮未修改、未主动访问或验证既有服务入口/入口页面；临时验证 app、Chrome 与目录、临时 SSH 转发已回收。
-
-## 验收资源清理
-
-隔离临时 app、独立无头 Chrome 与用户目录、临时 SSH 转发、临时验证目录（含临时读取的密钥副本与测试产物）均已关闭/删除；未改动或重启远端 Qwen4 服务。
+- 真实 A10 只做低量合成请求（24 次含早期废弃输出），没有跑分或统计代表性；最终验收表是单次观察，不表示延迟/质量分布。规则/有据引用主要靠离线夹具测试；本轮没有用真实授权资料、真实巡检图片、轨迹或 C3 测速场景走新增路径。
+- 承接识别是文本启发式，不能覆盖所有口语、暗指、跨轮省略或语义含糊；未覆盖的说法会回到原分类、确认或拒答。分类器或 Qwen4 自身仍可能判错；本地校验不是事实核验，也不保证覆盖所有规避表达。
+- 上下文只由页面在上一轮成功 `general_explanation` 后回交。服务端无会话状态，不能独立证明客户端提交的 `general_context` 确属“上一轮成功通用解释”；它始终按不可信提示处理，仍需通过当前问题守卫、检索优先、规范/数据/权限/图像/方法守卫和静态输出校验。直接伪造该可选字段不能带出记录、引用或工具输出。
+- 浏览器只验收一个本机 Chrome 版本、一个临时 app 流程；未测其他浏览器、屏幕阅读器、真实移动端或真实 A10 页面以外的演示入口。临时 app 用的是真实 A10 服务，与既有 18781 页面无关。
+- 未修改、未重启远端 Qwen4 服务，未改 SSH/网络配置或 `agent/server.py`；本次所有临时 app、Chrome、目录、密钥副本、转发在本轮提交后回收。

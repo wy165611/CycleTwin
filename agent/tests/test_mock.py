@@ -10,6 +10,7 @@ import httpx
 
 from agent.mock import make_mock
 from agent.server import make_server, session
+from agent.core import CLARIFY_ANSWER
 
 
 @contextmanager
@@ -92,6 +93,16 @@ def test_tool_protocol(port):
 ])
 def test_task(app, question, dataset, intent, status):
     result = app.post("/ask", json=dict(question=question, dataset=dataset)).json()
+    if question == "zzzz" or (question == "坑槽" and dataset is None):
+        assert (result["routing"], result["status"]) == ("clarify", "no_evidence")
+        assert result["intent"] == "knowledge"
+        assert result["answer"] == CLARIFY_ANSWER
+        if question == "zzzz":
+            assert result["plan"] == ["knowledge"]
+            assert result["events"][0]["data"]["citations"] == []
+        else:
+            assert result["plan"] == result["events"] == []
+        return
     assert (result["routing"], result["intent"], result["status"]) == ("model", intent, status)
     plan = ["knowledge", "distress", "cycling", "draft"] if intent == "draft" else [intent]
     assert result["plan"] == plan == [e["tool"] for e in result["events"]]
@@ -119,7 +130,7 @@ def test_fault_recovery(app, fault):
     else:
         assert result["routing"] == "rejected" and result["status"] == "error"
         assert result["events"] == result["plan"] == []
-    recovered = app.post("/ask", json={"question": "病害", "dataset": "demo"}).json()
+    recovered = app.post("/ask", json={"question": "文献中的巡检照片", "dataset": "demo"}).json()
     assert recovered["status"] == "ok" and recovered["routing"] == "model"
 
 
@@ -131,7 +142,8 @@ def test_context_boundaries(app):
     assert result["routing"] == "context" and result["status"] == "ok"
     for bad in ({"previous": previous}, {"intent": "shell"}, {"dataset": "../file"}):
         assert app.post("/ask", json=dict(query, previous=previous | bad)).status_code == 400
-    assert app.post("/ask", json=dict(query, dataset=None, previous=previous)).json()["routing"] == "model"
+    result = app.post("/ask", json=dict(query, dataset=None, previous=previous)).json()
+    assert result["routing"] == "clarify"
 
 
 def test_timeout_outage_and_malformed_transport(port):

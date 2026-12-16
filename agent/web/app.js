@@ -1,4 +1,5 @@
 let previous = null;
+let lastGeneralQuestion = null;
 let mock = false;
 let vision = false;
 const IMAGE_TYPES = ['image/png', 'image/jpeg', 'image/webp'];
@@ -60,7 +61,7 @@ async function init() {
     if (data.demo) notices.push('当前记录与文献均为合成样本。');
     if (!data.documents) notices.push('尚无可检索 PDF，请先在本机建索引。');
     if (data.blank_pages) notices.push(data.blank_pages + ' 页无文字，未做 OCR。');
-    notices.push(mock ? '本机模拟服务只按规则提议任务，不生成答案。' : vision ? 'Qwen4 模式：问题和可选图片会发送至固定回环模型服务；原文与数值仍由本地工具生成。图片观察仅基于当前图片，不是检测或量测。无依据且问题明确只问通用概念时，Qwen4 生成短解释并在本地校验，页面醒目标注“Qwen4 通用解释 · 未检索到依据”（非规范引用），不提供规范引用。' : data.model_enabled ? '自动识别会将问题发送至已配置的模型服务。选定任务可跳过模型。' : '未启用语言模型，引用直接摘自原文。');
+    notices.push(mock ? '本机模拟服务只按规则提议任务，不生成答案。' : vision ? 'Qwen4 模式：问题和可选图片会发送至固定回环模型服务；原文与数值仍由本地工具生成。图片观察仅基于当前图片，不是检测或量测。无依据且问题明确只问通用概念时，Qwen4 生成短解释并在本地校验，页面醒目标注“Qwen4 通用解释 · 未检索到依据”（非规范引用），不提供规范引用。普通短追问只承接上一轮成功通用解释的原问题，不发送引用或记录。' : data.model_enabled ? '自动识别会将问题发送至已配置的模型服务。选定任务可跳过模型。' : '未启用语言模型，引用直接摘自原文。');
     $('notice').textContent = notices.join(' ');
     $('send').disabled = false;
   } catch {
@@ -75,9 +76,11 @@ function display(panel, result) {
   if (result.routing === 'rejected') $('model').textContent = service + ' · 返回无效';
   if (result.routing === 'model_unavailable') $('model').textContent = service + ' · 上次失败';
   if (result.routing === 'context') add(panel,'small','复用本页上次任务，本次未请求模型');
+  if (result.routing === 'followup') add(panel,'small','承接上一轮通用解释；仅带上一轮短问题，未带引用或记录');
   if (result.intent === 'image_observation') add(panel, 'div', '图片观察 · 不是检测或量测', 'observation');
   const general = result.general_explanation;
-  const heading = general ? '通用解释' : result.intent === 'image_observation' ? (result.status === 'ok' ? '图片观察' : '图片观察未完成') : states[result.status];
+  const heading = general ? '通用解释' : result.routing === 'clarify' ? '需要确认' :
+    result.intent === 'image_observation' ? (result.status === 'ok' ? '图片观察' : '图片观察未完成') : states[result.status];
   add(panel, 'strong', 'CycleTwin · ' + heading);
   if (result.routing === 'model_unavailable' && result.intent !== 'image_observation') add(panel,'div','模型不可用，已回退到本地文献检索。','error');
   if (general) {
@@ -127,6 +130,11 @@ $('composer').onsubmit = async event => {
   if (previous && payload.intent === 'auto' && !payload.image && ['再查一次','重复上次'].includes(question)) {
     payload.previous = previous;
   }
+  if (lastGeneralQuestion && payload.intent === 'auto' && !payload.image
+      && !['再查一次','重复上次'].includes(question)) {
+    payload.general_context = {question:lastGeneralQuestion};
+  }
+  lastGeneralQuestion = null;
   const controller = new AbortController();
   $('cancel').hidden = false;
   $('cancel').onclick = () => controller.abort();
@@ -151,6 +159,7 @@ $('composer').onsubmit = async event => {
     display(panel, result);
     if (result.general_explanation) {
       previous = null;
+      lastGeneralQuestion = result.general_context && result.general_context.question || null;
     } else if (result.status === 'ok' && result.routing !== 'context' && result.intent !== 'image_observation') {
       previous = {question, dataset:payload.dataset, intent:result.intent};
     }
@@ -198,9 +207,10 @@ $('question').onkeydown = event => {
     $('composer').requestSubmit();
   }
 };
-$('dataset').onchange = () => { previous = null; };
+$('dataset').onchange = () => { previous = null; lastGeneralQuestion = null; };
 $('reset').onclick = () => {
   previous = null;
+  lastGeneralQuestion = null;
   $('intent').value = 'auto';
   $('image').value = '';
   $('imagenote').textContent = '';

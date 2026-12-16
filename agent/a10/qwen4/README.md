@@ -2,7 +2,7 @@
 
 仅用于离线审阅与复跑；所有测试数据均为合成，不含密钥、真实私件或权重。最终实测见 [results.json](results.json)。
 
-CT-Q4-GENERAL-FALLBACK-01（FIX2：Qwen4 受约束生成短解释并在本地校验）的无依据通用解释验收、实测数与未验证边界见 [general-fallback.md](general-fallback.md)。
+CT-Q4-GENERAL-FALLBACK-01（FIX3：普通追问承接上一轮通用解释，有据仍引用；Qwen4 受约束生成短解释并在本地校验）的无依据通用解释验收、实测数与未验证边界见 [general-fallback.md](general-fallback.md)。
 
 ## 当前状态（2026-12-16）
 

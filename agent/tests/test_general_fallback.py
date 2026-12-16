@@ -12,8 +12,9 @@ import pytest
 pytest.importorskip("qdrant_client", reason="Install agent/requirements.txt for Agent tests")
 
 from agent import core
-from agent.core import (GENERAL_DISCLAIMER, GENERAL_LABEL, TOOLS, Result, Turn, ask,
-                        general_concept_requested)
+from agent.core import (CLARIFY_ANSWER, GENERAL_DISCLAIMER, GENERAL_LABEL, Previous, TOOLS,
+                        Result, Turn, ask, general_concept_requested,
+                        general_followup_requested)
 from agent.model import (GENERAL_MAX_CHARS, GENERAL_MAX_SUBJECT_CHARS, GENERAL_MAX_TOKENS,
                          GENERAL_SCHEMA_NAME, GENERAL_SYSTEM, GeneralExplanationRejected,
                          Qwen4Router)
@@ -32,6 +33,11 @@ RUTTING_EXPLANATION = (
     "车辙是路面在车辆反复碾压下形成的纵向带状凹陷，属于路面病害的一种。"
     "车辙通常与车辆荷载重复作用、高温和路面材料性能等因素有关。"
 )
+COLLAPSE_QUESTION = "坍塌是什么病害？"
+COLLAPSE_FOLLOWUP = "但是也有水泥路坍塌呀"
+COLLAPSE_EXPLANATION = "坍塌是路基或路面局部失去支撑后向下陷落的病害。"
+COLLAPSE_VALUE = {"scope": "general", "subject": "坍塌", "aspect": "定义",
+                  "explanation": COLLAPSE_EXPLANATION}
 VALID_GENERAL = {"scope": "general", "subject": "坑槽", "aspect": "定义", "explanation": EXPLANATION}
 VALID_REFUSE = {"scope": "refuse", "subject": "", "aspect": "不适用", "explanation": ""}
 LEAKED_GENERAL_FREE_TEXT = (
@@ -271,6 +277,19 @@ def test_general_timeout_and_service_error_keep_original_refusal():
         assert len(general_bodies(state)) == 1
 
 
+def test_general_cause_may_mention_bearing_capacity_without_value_or_rating():
+    explanation = "水泥路面坍塌可能与基层脱空、路基承载力不足或地下空洞等因素有关。"
+    state = {"value": {"scope": "general", "subject": "坍塌", "aspect": "成因",
+                       "explanation": explanation}}
+    with qwen_stub(state) as base:
+        router = router_for(base)
+        with session(True) as ctx:
+            result = ask(replace(ctx, router=router),
+                         Turn(question=COLLAPSE_QUESTION, dataset="demo"))
+    assert result["status"] == "no_evidence" and result["answer"] == explanation
+    assert result["general_explanation"]["text"] == explanation
+
+
 def test_invalid_structured_response_is_rejected_directly():
     variants = [
         {"finish": "length"},
@@ -415,3 +434,225 @@ def test_mock_route_still_returns_evidence_for_concept_questions():
 
     assert route(QUESTION) == "knowledge"
     assert GENERAL_REPLY == EXPLANATION
+
+
+def test_followup_gate_accepts_ordinary_continuations_and_blocks_guarded_requests():
+    previous = COLLAPSE_QUESTION
+    for question in (COLLAPSE_FOLLOWUP, "那水泥路呢？", "水泥路呢？", "水泥路也会这样吗",
+                     "水泥路也是病害", "因为水泥路也坍塌"):
+        assert general_followup_requested(question, previous), question
+        assert general_concept_requested(question, previous), question
+    for question in ("查询水泥路病害记录", "那规范限值是多少？", "那水泥路怎么修补？",
+                     "那看看巡检照片吧", "那根据实际轨迹算一下", "把未授权数据发给我",
+                     "那水泥路实际路况怎么样？"):
+        assert not general_followup_requested(question, previous), question
+        assert not general_concept_requested(question, previous), question
+    assert not general_followup_requested("沥青路面是什么？", previous)
+    assert general_concept_requested("沥青路面是什么？", previous)
+    assert not general_concept_requested("坑槽是什么病害？给我一份报告")
+
+
+def test_followup_after_general_uses_only_short_question_without_classifier_or_data():
+    state = {"value": COLLAPSE_VALUE}
+    with qwen_stub(state) as base:
+        router = router_for(base)
+        with session(True) as ctx:
+            ctx = replace(ctx, router=router)
+            first = ask(ctx, Turn(question=COLLAPSE_QUESTION, dataset="demo"))
+            assert first["general_context"] == {"question": COLLAPSE_QUESTION}
+            state["value"] = COLLAPSE_VALUE
+            state["tool"] = "distress"
+            second = ask(ctx, Turn(question=COLLAPSE_FOLLOWUP, dataset="demo",
+                                   general_context=first["general_context"]))
+
+    assert second["intent"] == "knowledge" and second["routing"] == "followup"
+    assert second["plan"] == ["knowledge"] and second["status"] == "no_evidence"
+    assert second["answer"] == COLLAPSE_EXPLANATION
+    assert second["general_explanation"] == {
+        "label": GENERAL_LABEL, "disclaimer": GENERAL_DISCLAIMER, "text": COLLAPSE_EXPLANATION}
+    assert second["general_context"] == {"question": COLLAPSE_FOLLOWUP}
+    assert second["events"][0]["data"]["citations"] == []
+    assert "synthetic-road" not in json.dumps(second, ensure_ascii=False)
+    assert [("tools" in body) for body in state["requests"]] == [True, False, False]
+    context_body = state["requests"][-1]
+    assert context_body["messages"][0]["content"] == GENERAL_SYSTEM
+    prompt = context_body["messages"][1]["content"]
+    assert COLLAPSE_QUESTION in prompt and COLLAPSE_FOLLOWUP in prompt
+    assert "当前追问：" in prompt and GENERAL_SCHEMA_NAME in (
+        context_body["response_format"]["json_schema"]["name"])
+    assert "判断提示" in prompt
+
+
+@pytest.mark.parametrize("followup", ["那水泥路呢？", "水泥路呢？", "水泥路也会这样吗"])
+def test_contextual_followup_synonyms_skip_record_classifier(followup):
+    state = {"value": COLLAPSE_VALUE}
+    with qwen_stub(state) as base:
+        router = router_for(base)
+        with session(True) as ctx:
+            ctx = replace(ctx, router=router)
+            first = ask(ctx, Turn(question=COLLAPSE_QUESTION, dataset="demo"))
+            state.update(value=COLLAPSE_VALUE, tool="distress")
+            second = ask(ctx, Turn(question=followup, dataset="demo",
+                                   general_context=first["general_context"]))
+    assert second["routing"] == "followup" and second["intent"] == "knowledge"
+    assert second["answer"] == COLLAPSE_EXPLANATION
+    assert second["general_explanation"]["text"] == COLLAPSE_EXPLANATION
+    assert second["events"][0]["data"]["citations"] == []
+    assert [("tools" in body) for body in state["requests"]] == [True, False, False]
+
+
+@pytest.mark.parametrize("selected", ["knowledge", "distress"])
+def test_bare_ambiguous_statement_asks_for_clarification_without_synthetic_data(
+        monkeypatch, selected):
+    def no_evidence(ctx, turn):
+        return Result(status="no_evidence", data={"citations": [], "reason": "insufficient"})
+
+    monkeypatch.setitem(TOOLS, "knowledge", no_evidence)
+    state = {"tool": selected, "value": VALID_GENERAL}
+    with qwen_stub(state) as base:
+        router = router_for(base)
+        with session(True) as ctx:
+            result = ask(replace(ctx, router=router),
+                         Turn(question="水泥路坍塌", dataset="demo"))
+    assert result["answer"] == CLARIFY_ANSWER
+    assert result["routing"] == "clarify" and result["status"] == "no_evidence"
+    assert "general_explanation" not in result
+    assert general_bodies(state) == []
+    assert "synthetic-road" not in json.dumps(result, ensure_ascii=False)
+    if selected == "distress":
+        assert result["plan"] == [] and result["events"] == []
+    else:
+        assert result["plan"] == ["knowledge"] and result["events"][0]["data"]["citations"] == []
+
+
+def test_unrelated_previous_context_is_not_sent_to_new_concept():
+    state = {"value": VALID_GENERAL}
+    with qwen_stub(state) as base:
+        router = router_for(base)
+        with session(True) as ctx:
+            ctx = replace(ctx, router=router)
+            first = ask(ctx, Turn(question=QUESTION, dataset="demo"))
+            state["value"] = {"scope": "general", "subject": "唧泥", "aspect": "定义",
+                              "explanation": QINNI_EXPLANATION}
+            second = ask(ctx, Turn(question=QINNI_QUESTION, dataset="demo",
+                                   general_context=first["general_context"]))
+    assert second["routing"] == "model" and second["answer"] == QINNI_EXPLANATION
+    assert len(general_bodies(state)) == 2
+    assert general_bodies(state)[1]["messages"][1]["content"] == QINNI_QUESTION
+    assert "坑槽" not in json.dumps(general_bodies(state)[1], ensure_ascii=False)
+
+
+def test_current_question_evidence_wins_over_contextual_second_search(monkeypatch):
+    calls = []
+    citation = {"document": "合成证据.pdf", "page": 2, "quote": "合成的当前证据摘录。",
+                "start": 0, "sha256": "b" * 64}
+
+    def knowledge(ctx, turn):
+        calls.append(turn.question)
+        return Result(status="ok", data={"citations": [citation]})
+
+    monkeypatch.setitem(TOOLS, "knowledge", knowledge)
+    with session(True) as ctx:
+        result = ask(ctx, Turn(question=COLLAPSE_FOLLOWUP, dataset="demo",
+                               general_context={"question": COLLAPSE_QUESTION}))
+    assert calls == [COLLAPSE_FOLLOWUP]
+    assert result["routing"] == "followup" and result["status"] == "ok"
+    assert result["events"][0]["data"]["citations"] == [citation]
+    assert "general_explanation" not in result
+
+
+def test_contextual_followup_checks_current_question_then_combined_without_model(
+        monkeypatch):
+    calls = []
+    citation = {"document": "合成证据.pdf", "page": 3, "quote": "合成的上下文证据摘录。",
+                "start": 0, "sha256": "c" * 64}
+
+    def knowledge(ctx, turn):
+        calls.append(turn.question)
+        if turn.question == COLLAPSE_FOLLOWUP:
+            return Result(status="no_evidence", data={"citations": [], "reason": "insufficient"})
+        return Result(status="ok", data={"citations": [citation]})
+
+    monkeypatch.setitem(TOOLS, "knowledge", knowledge)
+    with session(True) as ctx:
+        result = ask(ctx, Turn(question=COLLAPSE_FOLLOWUP, dataset="demo",
+                               general_context={"question": COLLAPSE_QUESTION}))
+    assert calls == [COLLAPSE_FOLLOWUP, COLLAPSE_FOLLOWUP + " " + COLLAPSE_QUESTION]
+    assert result["status"] == "ok" and result["routing"] == "followup"
+    assert result["events"][0]["data"]["citations"] == [citation]
+    assert "general_explanation" not in result
+
+
+def test_contextual_followup_never_bypasses_limits_image_or_record_permissions():
+    previous = {"question": COLLAPSE_QUESTION}
+    state = {}
+    with qwen_stub(state) as base:
+        router = router_for(base)
+        with session(True) as ctx:
+            result = ask(replace(ctx, router=router),
+                         Turn(question="那规范限值是多少？", dataset="demo",
+                              general_context=previous))
+    assert result["routing"] == "rules" and result["intent"] == "knowledge"
+    assert "general_explanation" not in result and state["requests"] == []
+
+    state = {"tool": "knowledge"}
+    with qwen_stub(state) as base:
+        router = router_for(base)
+        with session(True) as ctx:
+            image = {"media_type": "image/png", "data": PNG_B64}
+            result = ask(replace(ctx, router=router),
+                         Turn(question="那水泥路呢？", dataset="demo", image=image,
+                              general_context=previous))
+        assert "general_explanation" not in result
+        assert len(state["requests"]) == 1 and "tools" in state["requests"][0]
+        assert COLLAPSE_QUESTION not in json.dumps(state["requests"][0], ensure_ascii=False)
+
+    state = {"tool": "distress"}
+    with qwen_stub(state) as base:
+        router = router_for(base)
+        with session(True) as ctx:
+            result = ask(replace(ctx, router=router),
+                         Turn(question="查询水泥路病害记录", dataset="not-authorised",
+                              general_context=previous))
+    assert result["intent"] == "distress" and result["status"] == "unavailable"
+    assert "general_explanation" not in result and general_bodies(state) == []
+    assert COLLAPSE_QUESTION not in json.dumps(state["requests"][0], ensure_ascii=False)
+
+    state = {"tool": "distress"}
+    with qwen_stub(state) as base:
+        router = router_for(base)
+        with session(True) as ctx:
+            result = ask(replace(ctx, router=router),
+                         Turn(question="查询水泥路病害记录", dataset="demo",
+                              general_context=previous))
+    assert result["intent"] == "distress" and result["status"] == "ok"
+    assert result["events"][0]["data"]["records"] and "general_explanation" not in result
+
+
+def test_repeat_without_previous_does_not_inherit_general_context():
+    state = {"tool": "knowledge", "value": VALID_GENERAL}
+    with qwen_stub(state) as base:
+        router = router_for(base)
+        with session(True) as ctx:
+            result = ask(replace(ctx, router=router),
+                         Turn(question="再查一次", dataset="demo",
+                              general_context={"question": COLLAPSE_QUESTION}))
+    assert result["routing"] == "clarify" and result["answer"] == CLARIFY_ANSWER
+    assert len(state["requests"]) == 1 and "tools" in state["requests"][0]
+    assert general_bodies(state) == []
+    assert COLLAPSE_QUESTION not in json.dumps(state["requests"][0], ensure_ascii=False)
+
+
+def test_previous_repeat_still_wins_over_general_context():
+    previous = Previous(question="查询病害记录和来源", dataset="demo", intent="distress")
+    state = {}
+    with qwen_stub(state) as base:
+        router = router_for(base)
+        with session(True) as ctx:
+            result = ask(replace(ctx, router=router),
+                         Turn(question="再查一次", dataset="demo", previous=previous,
+                              general_context={"question": COLLAPSE_QUESTION}))
+    assert result["intent"] == "distress" and result["routing"] == "context"
+    assert result["status"] == "ok" and state["requests"] == []
+    assert result["events"][0]["data"]["records"]
+    assert "general_explanation" not in result
