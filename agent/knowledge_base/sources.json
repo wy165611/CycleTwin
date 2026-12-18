@@ -1,0 +1,421 @@
+{
+  "schema_version": 1,
+  "documents": [
+    {
+      "title": "DB11/T 1116—2024 城市道路空间规划设计标准",
+      "filename": "beijing.pdf",
+      "url": "https://bzh.scjgj.beijing.gov.cn/bzh/apifile/file/2024/20240530/4c1330ca-8157-4890-bb83-113f4c51c385.pdf",
+      "pages": 95,
+      "bytes": 6191590,
+      "sha256": "cfad254fbde2da7f2a88a2f0416544fc00f64a035babff25503e4213af4e7c66"
+    },
+    {
+      "title": "Essential Bicycle Dynamics for Microscopic Traffic Simulation",
+      "filename": "delft.pdf",
+      "url": "https://repository.tudelft.nl/file/File_2317661b-6b48-4c65-8e8e-d9c0c6defe84",
+      "pages": 13,
+      "bytes": 918185,
+      "sha256": "e04c15a9cebe248f8aa4d8382eac83f04ea2bbc4e18f645a763faa889b052063"
+    },
+    {
+      "title": "Planning urban pavement maintenance by a new interactive multiobjective optimization approach",
+      "filename": "maintenance.pdf",
+      "url": "https://link.springer.com/content/pdf/10.1186/s12544-019-0353-9.pdf",
+      "pages": 14,
+      "bytes": 2419118,
+      "sha256": "2a46c8e1e74fe5c3d74c86611a8f7c3254e16f5cedc4eb0a41375f463a66f2c2"
+    },
+    {
+      "title": "UAV-PDD2023: A benchmark dataset for pavement distress detection based on UAV images",
+      "filename": "uav.pdf",
+      "url": "https://pmc-oa-opendata.s3.amazonaws.com/PMC10630617.1/PMC10630617.1.pdf",
+      "pages": 8,
+      "bytes": 2045585,
+      "sha256": "0847645707a579184da63e505d87b08849dad0aed6ccbab585bbcfef0eac7e45"
+    },
+    {
+      "title": "FHWA-LTPP-路面病害识别手册",
+      "filename": "01-FHWA-LTPP-路面病害识别手册.pdf",
+      "url": "https://rosap.ntl.bts.gov/view/dot/28612/dot_28612_DS1.pdf",
+      "pages": 146,
+      "bytes": 10088383,
+      "sha256": "4bac54879eb85dda0131556d4e9350d89b1e02ee57ce018a4ff5c5353477a896"
+    },
+    {
+      "title": "上海市慢行交通规划设计导则",
+      "filename": "02-上海市慢行交通规划设计导则.pdf",
+      "url": "https://jtw.sh.gov.cn/cmsres/66/66573fc27caa4cc68eadae8ae31ef022/97190933cfbf01996781aa5a6f304efa.pdf",
+      "pages": 78,
+      "bytes": 12677040,
+      "sha256": "87e684ccdd75e0e41ac683013ff18091dba9c393d535e9201985e880bf1ef5c3",
+      "preprocess": "render"
+    },
+    {
+      "title": "北京慢行系统绿道与滨水慢行路融合设计标准",
+      "filename": "03-北京慢行系统绿道与滨水慢行路融合设计标准.pdf",
+      "url": "https://ghzrzyw.beijing.gov.cn/biaozhunguanli/bz/szjgdjt/202405/P020240531370798445170.pdf",
+      "pages": 48,
+      "bytes": 1268391,
+      "sha256": "5dd4737c3df765e2cc27cb098d6f96211750e2a81fa47ebe268e76e561b11aae"
+    },
+    {
+      "title": "中外路面技术状况评价指标体系综述",
+      "filename": "04-中外路面技术状况评价指标体系综述.pdf",
+      "url": "https://zwgl.csust.edu.cn/zwgl/article/pdf/202505009",
+      "pages": 14,
+      "bytes": 875926,
+      "sha256": "62dd0a1afef5069d5dd8460900aec6d9e5a9bb8016fb245de4a14668f3979f74",
+      "listing_url": "https://zwgl1980.csust.edu.cn/cgi/viewcontent.cgi?article=1958&context=journal"
+    },
+    {
+      "title": "Bicycle-Path-Roughness-2024",
+      "filename": "05-Bicycle-Path-Roughness-2024.pdf",
+      "url": "https://mdpi-res.com/d_attachment/sensors/sensors-24-07210/article_deploy/sensors-24-07210.pdf",
+      "pages": 18,
+      "bytes": 13210345,
+      "sha256": "af4e09e76b61f5fd160bed634639500d464aff3189d86d0d6247116f1e4ad9b8",
+      "listing_url": "https://pmc.ncbi.nlm.nih.gov/articles/PMC11598498/pdf/"
+    },
+    {
+      "title": "Baig-自行车道平整度",
+      "filename": "06-Baig-自行车道平整度.pdf",
+      "url": "https://www.scitepress.org/Papers/2025/135049/135049.pdf",
+      "pages": 9,
+      "bytes": 759863,
+      "sha256": "ce4d1da9196cfe2756786842ea313475c1c3d8fb588480679ac5fc5830048565"
+    },
+    {
+      "title": "Mekuria-低压力骑行网络",
+      "filename": "07-Mekuria-低压力骑行网络.pdf",
+      "url": "https://transweb.sjsu.edu/sites/default/files/1005-low-stress-bicycling-network-connectivity.pdf",
+      "pages": 84,
+      "bytes": 2602324,
+      "sha256": "f179283abd4823e96a19ee509c405614bb047def97f42607407e5fbd25927cee"
+    },
+    {
+      "title": "Myhrmann-自行车单车事故伤情",
+      "filename": "08-Myhrmann-自行车单车事故伤情.pdf",
+      "url": "https://backend.orbit.dtu.dk/ws/portalfiles/portal/242449015/Factors_influencing_injury_severity_outcome_of_single_bicycle_crashes_orbit.pdf",
+      "pages": 20,
+      "bytes": 396126,
+      "sha256": "45f41c35f1027d4d54eeb0711f86357cd9556bcb4915d0e0d4b890f041e872fe"
+    },
+    {
+      "title": "Bao-路面养护决策优化",
+      "filename": "09-Bao-路面养护决策优化.pdf",
+      "url": "https://mdpi-res.com/d_attachment/applsci/applsci-11-09706/article_deploy/applsci-11-09706.pdf",
+      "pages": 15,
+      "bytes": 1526785,
+      "sha256": "00cc8acdd36cf02d870e12a8071bb7ce70695e6a8e8cea98a86d617da2d99f6e",
+      "listing_url": "https://www.mdpi.com/2076-3417/11/20/9706/pdf"
+    },
+    {
+      "title": "RDD2022-道路破损检测数据集",
+      "filename": "10-RDD2022-道路破损检测数据集.pdf",
+      "url": "https://arxiv.org/pdf/2209.08538",
+      "pages": 16,
+      "bytes": 3003268,
+      "sha256": "d413681ae6dc7c7e0bad58d60a885c64e679e5942d755e7241dcf6d319fc701c"
+    },
+    {
+      "title": "Chen-UAV路面裂缝检测",
+      "filename": "11-Chen-UAV路面裂缝检测.pdf",
+      "url": "https://mdpi-res.com/d_attachment/applsci/applsci-14-01157/article_deploy/applsci-14-01157.pdf",
+      "pages": 23,
+      "bytes": 41038242,
+      "sha256": "e7c3e8d7f98049be1a68d41f36c64ee61cc70f6b1b0678d43c484a242c9edfb5",
+      "listing_url": "https://www.mdpi.com/2076-3417/14/3/1157/pdf",
+      "preprocess": "compress"
+    },
+    {
+      "title": "FHWA-Bikeway-Selection-Guide",
+      "filename": "12-FHWA-Bikeway-Selection-Guide.pdf",
+      "url": "https://rosap.ntl.bts.gov/view/dot/43669/dot_43669_DS1.pdf",
+      "pages": 52,
+      "bytes": 20284214,
+      "sha256": "b586351d5a42d68767a6184dcce0eca0cb35055ab28654685243e0e32f9422fd",
+      "listing_url": "https://highways.dot.gov/sites/fhwa.dot.gov/files/2022-07/fhwasa18077.pdf"
+    },
+    {
+      "title": "FHWA-Separated-Bike-Lane-Planning",
+      "filename": "13-FHWA-Separated-Bike-Lane-Planning.pdf",
+      "url": "https://transportation.org/active/wp-content/uploads/sites/7/2023/01/separatedbikelane_pdg-min.pdf",
+      "pages": 148,
+      "bytes": 13812894,
+      "sha256": "b0191bbd16c74562f696f4571bc06f295d1c128299fdbce2f7c107604b4ceb8b"
+    },
+    {
+      "title": "Caltrans-骑行适用性评估",
+      "filename": "14-Caltrans-骑行适用性评估.pdf",
+      "url": "https://dot.ca.gov/-/media/dot-media/programs/research-innovation-system-information/documents/f0017159-ca16-2844-finalreport.pdf",
+      "pages": 70,
+      "bytes": 1493314,
+      "sha256": "68c737c9a4863e441e157ce6eaf45bb409a1836b2bd8da68e649298c2b5b6671"
+    },
+    {
+      "title": "Shared-Steering-Control-机动车辅助转向参考",
+      "filename": "15-Shared-Steering-Control-机动车辅助转向参考.pdf",
+      "url": "https://mdpi-res.com/d_attachment/sensors/sensors-21-04671/article_deploy/sensors-21-04671.pdf",
+      "pages": 19,
+      "bytes": 4939005,
+      "sha256": "341a2b907f940d1d7aadd53b5d8769e9f72ffd274e8e6ee8abfa954524c8cd61",
+      "listing_url": "https://pmc.ncbi.nlm.nih.gov/articles/PMC8309538/pdf/",
+      "note": "机动车辅助转向，非骑行行为证据"
+    },
+    {
+      "title": "Liu-AHP-TOPSIS预防性养护",
+      "filename": "17-Liu-AHP-TOPSIS预防性养护.pdf",
+      "url": "https://mdpi-res.com/d_attachment/buildings/buildings-14-03048/article_deploy/buildings-14-03048.pdf",
+      "pages": 20,
+      "bytes": 815596,
+      "sha256": "cf342e6e71fa5ab8b015df6976c66d3c4ba39f5bccc4e63886899fa842632e04",
+      "listing_url": "https://www.mdpi.com/2075-5309/14/10/3048/pdf"
+    },
+    {
+      "title": "Sharma-TOPSIS和AHP排序",
+      "filename": "18-Sharma-TOPSIS和AHP排序.pdf",
+      "url": "https://civiljournal.semnan.ac.ir/article_9114_b4189d9de0fb2b9cce090bd1a15e3420.pdf",
+      "pages": 21,
+      "bytes": 1430180,
+      "sha256": "e2fe048935eccb386e6bf618b3e16157c087dad5c8d4391f94f4ef82e6caffc9"
+    },
+    {
+      "title": "Wang-多用途路径可达性优化",
+      "filename": "19-Wang-多用途路径可达性优化.pdf",
+      "url": "https://transweb.sjsu.edu/sites/default/files/1913-Wang-Optimization-Model-Access-Multi-Use-Paths.pdf",
+      "pages": 29,
+      "bytes": 3037596,
+      "sha256": "f66fd0f059e128f8664258f1cdfd1328ace347bf87e9d3b8bd592c6094afd88e"
+    },
+    {
+      "title": "YOLO9tr-路面病害检测",
+      "filename": "20-YOLO9tr-路面病害检测.pdf",
+      "url": "https://arxiv.org/pdf/2406.11254",
+      "pages": 21,
+      "bytes": 1145687,
+      "sha256": "d55c64ed565bbcd20109138f9b6bfd8ebb98db09429064d256f773b254b2f246"
+    },
+    {
+      "title": "Advancing-Pavement-Distress-Detection",
+      "filename": "21-Advancing-Pavement-Distress-Detection.pdf",
+      "url": "https://arxiv.org/pdf/2408.05649",
+      "pages": 25,
+      "bytes": 2017852,
+      "sha256": "f5b50ef8ef2ce7cd1a1924b5ea53c55358b117f03cdc174c1011fdd66a647e8e"
+    },
+    {
+      "title": "GB-T-51439-2021-城市步行和自行车交通系统规划标准",
+      "filename": "23-GB-T-51439-2021-城市步行和自行车交通系统规划标准.pdf",
+      "url": "https://www.beijing.gov.cn/zhengce/zhengcefagui/qtwj/202204/W020220408377000203786.pdf",
+      "pages": 31,
+      "bytes": 3708095,
+      "sha256": "2abcb79d01c631ec914270a0a8ac835dc91ab0b22782ed2208d6453c065e49db",
+      "preprocess": "ocr"
+    },
+    {
+      "title": "DB11-1761-2020-步行和自行车交通环境规划设计标准",
+      "filename": "25-DB11-1761-2020-步行和自行车交通环境规划设计标准.pdf",
+      "url": "https://ghzrzyw.beijing.gov.cn/biaozhunguanli/bz/cxgh/202012/P020201223355783271772.pdf",
+      "pages": 85,
+      "bytes": 18732557,
+      "sha256": "3a01c4a77d5dc4fcab0270544199829592651fec9a0e0f9b8e504fcdb95ca8cf"
+    },
+    {
+      "title": "CJJ-37-2012-城市道路工程设计规范",
+      "filename": "26-CJJ-37-2012-城市道路工程设计规范.pdf",
+      "url": "https://jtw.beijing.gov.cn/csdlyh/zlybz/202111/P020211109557720142032.pdf",
+      "pages": 118,
+      "bytes": 1696027,
+      "sha256": "9399c924502142ff2853aefdd95f885c6f07b7956af158d85cd892563cc4e708"
+    },
+    {
+      "title": "Manila-路面病害与骑行行为",
+      "filename": "27-Manila-路面病害与骑行行为.pdf",
+      "url": "https://www.jstage.jst.go.jp/article/easts/16/0/16_PP4133/_pdf/-char/en",
+      "pages": 18,
+      "bytes": 560614,
+      "sha256": "b4699d673d98440051f8150c851116cc786b646241d68756aa9a46bcabbba9fc",
+      "preprocess": "render"
+    },
+    {
+      "title": "Lee-骑行避障舒适区",
+      "filename": "28-Lee-骑行避障舒适区.pdf",
+      "url": "https://repository.tudelft.nl/file/File_76334f51-55b4-4fbe-87da-1af532ba3954?preview=1",
+      "pages": 9,
+      "bytes": 4205615,
+      "sha256": "853d90342162798f0c2efb63c1af65cae1741d3a2e41af6ec0ef87a4df845b94"
+    },
+    {
+      "title": "Miah-骑行舒适性测量",
+      "filename": "29-Miah-骑行舒适性测量.pdf",
+      "url": "https://openaccess.city.ac.uk/id/eprint/23333/1/MeasuringCycleRidingComfort.pdf",
+      "pages": 9,
+      "bytes": 1572884,
+      "sha256": "7ebe5f5f7648394387e2d4dcf86620a1fbd6668f076da771612c721e1798d0bc"
+    },
+    {
+      "title": "Ahmed-智能车灯评估路面",
+      "filename": "30-Ahmed-智能车灯评估路面.pdf",
+      "url": "https://mdpi-res.com/d_attachment/sustainability/sustainability-15-04495/article_deploy/sustainability-15-04495.pdf",
+      "pages": 22,
+      "bytes": 2025201,
+      "sha256": "9a382bd4f57117a2e47da928021e9266e0431d4940bdc7e9d5bb494fd6638fcc",
+      "listing_url": "https://www.mdpi.com/2071-1050/15/5/4495/pdf"
+    },
+    {
+      "title": "UCPRC-宏观构造与骑行质量",
+      "filename": "31-UCPRC-宏观构造与骑行质量.pdf",
+      "url": "https://ucprc.ucdavis.edu/PDF/UCPRC-RR-2013-07.pdf",
+      "pages": 245,
+      "bytes": 17048417,
+      "sha256": "d23ebc04ac5c7ddd5c19ac03816e3f4cb73128a2f9e3f22479401c9296976f48"
+    },
+    {
+      "title": "Benner-路面构造平整度与骑行安全",
+      "filename": "32-Benner-路面构造平整度与骑行安全.pdf",
+      "url": "https://rosap.ntl.bts.gov/view/dot/67583/dot_67583_DS1.pdf",
+      "pages": 35,
+      "bytes": 3321170,
+      "sha256": "abf9f2036cf3138d620c2dee19d843d65df4e0d2d9da4cc5d7638c7956d5b170"
+    },
+    {
+      "title": "UAV-路面状况调查",
+      "filename": "34-UAV-路面状况调查.pdf",
+      "url": "https://rabdim.pl/index.php/rb/article/download/v22n4p331/718/4204",
+      "pages": 15,
+      "bytes": 3069496,
+      "sha256": "eacc880510b7baa3b677d38c14b90043146855de6b1afb6d907b713c09c90389"
+    },
+    {
+      "title": "Lane-无人机路况调查",
+      "filename": "35-Lane-无人机路况调查.pdf",
+      "url": "https://rosap.ntl.bts.gov/view/dot/67827/dot_67827_DS1.pdf",
+      "pages": 53,
+      "bytes": 38974877,
+      "sha256": "41430ddcf49559c2adcbfefb42ad6e9e569ee15febab97f97311887f82e6671b",
+      "preprocess": "compress"
+    },
+    {
+      "title": "inD-无人机交通轨迹",
+      "filename": "36-inD-无人机交通轨迹.pdf",
+      "url": "https://arxiv.org/pdf/1911.07602",
+      "pages": 6,
+      "bytes": 6744875,
+      "sha256": "6aa7d4c95624985e462e9cf2f5ea6708e8d72aafcd1947b825fec4864ec1017f"
+    },
+    {
+      "title": "Teschke-骑行设施与伤害",
+      "filename": "39-Teschke-骑行设施与伤害.pdf",
+      "url": "https://www.serramesa.org/wp-content/uploads/2015/02/Route-Infrastructure-and-the-Risk-of-Injuries-to-Bicyclists.pdf",
+      "pages": 8,
+      "bytes": 563000,
+      "sha256": "a5a741d44e302598c3caaee7f4d87f1a34b49d315b933f2423cc940921845e23",
+      "listing_url": "https://pmc.ncbi.nlm.nih.gov/articles/PMC3519333/pdf/"
+    },
+    {
+      "title": "自行车道养护纳入路面管理",
+      "filename": "41-自行车道养护纳入路面管理.pdf",
+      "url": "https://pdfs.semanticscholar.org/b959/d15770fe6d60ac46a5c7571c59f92b73910f.pdf",
+      "pages": 15,
+      "bytes": 3788438,
+      "sha256": "692e337be44b8047201cabd3e8d352c0866b978a38fa6e4a47e16f25008ec8d0"
+    },
+    {
+      "title": "自行车路线预防性养护",
+      "filename": "42-自行车路线预防性养护.pdf",
+      "url": "https://rosap.ntl.bts.gov/view/dot/35023/dot_35023_DS1.pdf",
+      "pages": 192,
+      "bytes": 5441351,
+      "sha256": "4e316643635bf4d4aefa64f2eccc6b97ad60b5451dad29dc73118e5b6a50b858"
+    },
+    {
+      "title": "模糊BWM-VIKOR道路养护排序",
+      "filename": "43-模糊BWM-VIKOR道路养护排序.pdf",
+      "url": "https://etasr.com/index.php/ETASR/article/download/7056/3614/27576",
+      "pages": 8,
+      "bytes": 213360,
+      "sha256": "70c73096afe5beb804411ce04f48165f239203bb62bb9672386ffd3b3375c4d5"
+    },
+    {
+      "title": "Grilli-地方路面管理体系",
+      "filename": "44-Grilli-地方路面管理体系.pdf",
+      "url": "https://mdpi-res.com/d_attachment/infrastructures/infrastructures-08-00025/article_deploy/infrastructures-08-00025.pdf",
+      "pages": 15,
+      "bytes": 4726631,
+      "sha256": "13538ac401ef1f58f5110d96680fa4a4240cfc0aa2fa6543f43a11594d7d5632",
+      "listing_url": "https://www.mdpi.com/2412-3811/8/2/25/pdf"
+    },
+    {
+      "title": "Manila-骑行设施多准则评估",
+      "filename": "45-Manila-骑行设施多准则评估.pdf",
+      "url": "https://www.jstage.jst.go.jp/article/easts/15/0/15_1857/_pdf",
+      "pages": 20,
+      "bytes": 932548,
+      "sha256": "de500953b5e054c036053c4775942aa60399605386e1e35211033feaf0fe913c",
+      "preprocess": "render"
+    },
+    {
+      "title": "Kaths-骑行者运动交互模型",
+      "filename": "46-Kaths-骑行者运动交互模型.pdf",
+      "url": "https://www.frontiersin.org/journals/future-transportation/articles/10.3389/ffutr.2023.1183270/pdf",
+      "pages": 14,
+      "bytes": 1788712,
+      "sha256": "4cc4c7248da71bd8da95b8b76d1619e8524777185245f6ceaf64fadf63d66010"
+    },
+    {
+      "title": "Brunner-微观骑行仿真-会议摘要",
+      "filename": "47-Brunner-微观骑行仿真-会议摘要.pdf",
+      "url": "https://strc.ethz.ch/2023/Brunner_EtAl.pdf",
+      "pages": 1,
+      "bytes": 70554,
+      "sha256": "124d6964740cfba11308fc714dd67f27bdc575b4e32117e177d5fe9d99454e81",
+      "note": "会议摘要，不是全文"
+    },
+    {
+      "title": "自行车流实验特征与建模",
+      "filename": "48-自行车流实验特征与建模.pdf",
+      "url": "https://arxiv.org/pdf/1411.1136",
+      "pages": 11,
+      "bytes": 831341,
+      "sha256": "50f59962b6d71e1a075fcd016365bc6aef0dab8ed83efcf2a51611ba608ad54c"
+    }
+  ],
+  "not_indexed": [
+    {
+      "title": "Uijtdewilligen-荷兰城市骑行安全",
+      "url": "https://swov.nl/sites/default/files/bestanden/downloads/Teun_Uijtdewilligen.pdf",
+      "note": "未下载到可核验原件"
+    },
+    {
+      "title": "DB37-T-5142-2019-城镇道路养护技术规程",
+      "url": "https://tajs.taian.gov.cn/module/download/downfile.jsp?classid=0&filename=adb1b276f5f24f15a798a76ad174d07e.pdf",
+      "note": "未入库：链接不是完整规程；该 2019 版已废止",
+      "status_url": "https://std.samr.gov.cn/db/search/stdDBDetailed?id=DFCD5E032E7E41A6E05397BE0A0A1C0A"
+    },
+    {
+      "title": "GB-55011-2021-城市道路交通工程项目规范",
+      "url": "https://www.mohurd.gov.cn/cms_files/filemanager/1150240553/attach/202411/6d5f442ff51f9b18f467b6c9491a70cb.pdf",
+      "note": "未下载到可核验原件"
+    },
+    {
+      "title": "FHWA-LTPP-重复链接",
+      "url": "https://www.fhwa.dot.gov/publications/research/infrastructure/pavements/ltpp/13092/13092.pdf",
+      "note": "重复：见 01"
+    },
+    {
+      "title": "NZTA-432-骑行连通性",
+      "url": "https://www.nzta.govt.nz/assets/resources/research/reports/432/docs/432.pdf",
+      "note": "未下载到可核验原件"
+    },
+    {
+      "title": "NZTA-660-骑行服务水平",
+      "url": "https://www.nzta.govt.nz/assets/resources/research/reports/660/660-Factors-affecting-cycling-levels-of-service.pdf",
+      "note": "未下载到可核验原件"
+    },
+    {
+      "title": "Cochrane-骑行设施与伤害综述",
+      "url": "https://pmc.ncbi.nlm.nih.gov/articles/PMC8629647/pdf/",
+      "note": "未下载到可核验原件"
+    }
+  ]
+}
