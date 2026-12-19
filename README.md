@@ -1,4 +1,25 @@
-# CycleTwin · P0 本地工作流
+# CycleTwin · 非机动车道研究工作台
+
+首页展示路段、病害、断面净宽和骑行指标。左侧可进入巡检、病害档案、专项分析或 **Agent 研究助手**，手机上从顶部打开导航。Agent 只在进入后建立对话，不参与工作台的指标计算。
+
+![CycleTwin 研究工作台，仓库合成示例](docs/workbench/overview.png)
+
+## 启动整个系统
+
+在仓库根目录使用 Python 3.12 和现代浏览器。首次运行安装共享依赖，已有对应环境时可直接执行第二行。
+
+```sh
+sh agent/install.sh
+sh run.sh --demo
+```
+
+打开 [本机工作台](http://127.0.0.1:8765/)。演示使用仓库合成数据，无需 GPU、模型密钥或真实资料。切换“中央病害”和“贴路缘病害”，在 3 m 处比较最大连续净宽 0.90 m 和 1.80 m。进入 [Agent](http://127.0.0.1:8765/agent) 后可从左上角返回。
+
+已激活其他 Python 环境时，可安装 `python -m pip install -r agent/requirements.txt`，然后运行 `python -m workbench --demo`。服务仅监听本机回环地址。端口占用时加 `--port 8766`，按 Ctrl+C 退出。
+
+[模块、数据接入、导出与验证说明](docs/workbench/README.md) · [手机界面](docs/workbench/mobile.png) · [独立 Agent 和模型配置](agent/README.md) · [养护排序实验](docs/repair-priority.md)
+
+## P0 本地工作流
 
 Linux、Python 3.12，使用支持 fd 协议的 FFmpeg 和 ffprobe（已测 7.1.5）。在仓库根目录创建环境后，用一条命令运行合成演示。
 

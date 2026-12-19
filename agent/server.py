@@ -8,6 +8,7 @@ import os
 from pathlib import Path
 import shutil
 import tempfile
+from threading import Lock
 
 from reportlab.pdfbase import pdfmetrics
 from reportlab.pdfbase.cidfonts import UnicodeCIDFont
@@ -61,7 +62,7 @@ def demo(root):
 
 
 @contextmanager
-def session(is_demo, mock_port=None, mock_timeout=2.0):
+def session(is_demo, mock_port=None, mock_timeout=2.0, *, allow_empty_index=False):
     with tempfile.TemporaryDirectory() as tmp:
         if is_demo:
             ctx = demo(Path(tmp))
@@ -94,19 +95,30 @@ def session(is_demo, mock_port=None, mock_timeout=2.0):
             root = Path(os.environ["CT_DATA_ROOT"]) if allowed else Path(tmp)
             if allowed and (not root.is_absolute() or not root.is_dir() or root.is_symlink()):
                 raise ValueError("invalid data root")
-            if not os.getenv("CT_INDEX"):
+            if os.getenv("CT_INDEX"):
+                library = rag.configured()
+            elif allow_empty_index and not os.getenv("CT_BGE_DIR"):
+                # The road and cycling workspace can be used before a PDF
+                # collection exists. No demo documents enter a local session.
+                library = rag.Library(Path(tmp) / "empty-index", rag.Lexical())
+            else:
                 raise ValueError("configure index")
-            ctx = Context(rag.configured(), root, allowed, params, router)
+            ctx = Context(library, root, allowed, params, router)
         try:
             yield ctx
         finally:
             ctx.library.close()
 
 
-def make_server(ctx, port, is_demo, conversations=None):
+def make_server(ctx, port, is_demo, conversations=None, *, workbench=None):
+    if workbench and is_demo:
+        ctx = workbench.demo_context(ctx)
     conversations = conversations or SessionStore()
+    post_lock = Lock()
 
     class Handler(BaseHTTPRequestHandler):
+        timeout = 8 if workbench else None
+
         def handle(self):
             try:
                 super().handle()
@@ -134,6 +146,9 @@ def make_server(ctx, port, is_demo, conversations=None):
         def do_GET(self):
             if not self.local():
                 return self.send_body(403, {"error": "local_only"})
+            if workbench and self.path in workbench.ASSETS:
+                file, mime = workbench.ASSETS[self.path]
+                return self.send_body(200, file.read_bytes(), mime)
             if self.path in ASSETS:
                 file, mime = ASSETS[self.path]
                 return self.send_body(200, (WEB / file).read_bytes(), mime)
@@ -170,8 +185,16 @@ def make_server(ctx, port, is_demo, conversations=None):
             if (not self.local() or self.headers.get("Origin") != "http://" + self.headers["Host"]
                     or self.headers.get_content_type() != "application/json"):
                 return self.send_body(403, {"error": "origin_or_type"})
+            if workbench and self.path in workbench.ACTIONS:
+                return workbench.handle_post(self, ctx, is_demo)
             if self.path not in ("/ask", "/session", "/session/clear"):
                 return self.send_body(404, {"error": "not_found"})
+            # Keep the complete Agent turn (including budget checks and append)
+            # serialized even when the workspace serves other connections.
+            with post_lock:
+                return self.agent_post()
+
+        def agent_post(self):
             vision = isinstance(ctx.router, Qwen4Router)
             try:
                 size = int(self.headers.get("Content-Length", "0"))
@@ -235,11 +258,12 @@ def make_server(ctx, port, is_demo, conversations=None):
                 budget, len(history) + 1, conversations.max_turns))
             self.send_body(200, result)
 
-    return HTTPServer(("127.0.0.1", port), Handler)
+    server_class = workbench.Server if workbench else HTTPServer
+    return server_class(("127.0.0.1", port), Handler)
 
 
-def main():
-    parser = argparse.ArgumentParser(description=__doc__)
+def main(*, workbench=None):
+    parser = argparse.ArgumentParser(description="CycleTwin system workspace" if workbench else __doc__)
     parser.add_argument("--demo", action="store_true")
     parser.add_argument("--port", type=int, default=8765)
     parser.add_argument("--mock-port", type=int)
@@ -251,7 +275,9 @@ def main():
     if not 1024 <= args.port <= 65535:
         parser.error("use port 1024..65535")
     try:
-        with session(args.demo, args.mock_port, args.mock_timeout) as ctx, make_server(ctx, args.port, args.demo) as server:
+        with session(args.demo, args.mock_port, args.mock_timeout,
+                     allow_empty_index=workbench is not None) as ctx, make_server(
+                ctx, args.port, args.demo, workbench=workbench) as server:
             print(f"http://127.0.0.1:{server.server_port}", flush=True)
             server.serve_forever()
     except KeyboardInterrupt:

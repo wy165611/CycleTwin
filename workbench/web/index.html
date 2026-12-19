@@ -1,0 +1,55 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="color-scheme" content="light">
+  <title>研究工作台 · CycleTwin</title>
+  <link rel="icon" href="/favicon.ico">
+  <link rel="stylesheet" href="/workbench/style.css">
+  <script type="module" src="/workbench/app.js"></script>
+</head>
+<body>
+  <a href="#content" id="skip">跳至内容</a>
+  <div class="shell">
+    <aside id="sidebar" aria-label="系统导航">
+      <div class="brand-row">
+        <a class="brand" href="#/overview"><img src="/favicon.ico" alt="" width="32" height="32">CycleTwin</a>
+        <button type="button" class="icon-button" id="close-menu" aria-label="收起导航" data-icon="close"></button>
+      </div>
+      <nav aria-label="工作台模块" id="navigation"></nav>
+      <div class="sidebar-end">
+        <button class="nav-item" type="button" id="help"><span data-icon="help"></span>使用说明</button>
+        <div id="connection" role="status">正在连接本地服务</div>
+      </div>
+    </aside>
+    <div class="scrim" hidden></div>
+    <div class="main-shell">
+      <header class="page-header">
+        <div class="heading">
+          <button class="icon-button" type="button" id="menu" data-icon="menu" aria-label="打开导航" aria-expanded="false" aria-controls="sidebar"></button>
+          <h1 id="title">研究工作台</h1>
+          <span id="mode" class="tag" hidden></span>
+          <a href="/agent" class="compact-agent" aria-label="进入 Agent 研究助手"><span data-icon="spark"></span>Agent</a>
+        </div>
+        <div class="actions">
+          <label id="dataset-label" class="select-control">
+            <span data-icon="database"></span>
+            <select id="dataset" aria-label="选择数据集或演示情景" disabled><option>加载数据集</option></select>
+            <span data-icon="down"></span>
+          </label>
+          <button id="reload" type="button" class="icon-button" aria-label="重新加载数据" title="重新加载数据" data-icon="refresh"></button>
+          <button id="export" type="button" class="primary" disabled><span data-icon="download"></span>导出报告</button>
+        </div>
+      </header>
+      <main id="content" tabindex="-1" aria-labelledby="title">
+        <noscript>请启用 JavaScript 后使用 CycleTwin 研究工作台。</noscript>
+        <div class="loading" role="status">正在加载本地数据…</div>
+      </main>
+      <article id="printout" hidden></article>
+    </div>
+  </div>
+  <dialog id="dialog" aria-labelledby="dialog-title"></dialog>
+  <div id="toast" role="status" hidden></div>
+</body>
+</html>

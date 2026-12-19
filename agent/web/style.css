@@ -143,6 +143,23 @@ button:disabled, select:disabled {
   flex-shrink: 0;
 }
 
+#back-to-workbench {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-height: 40px;
+  white-space: nowrap;
+  font-size: .875rem;
+  text-decoration: none;
+  color: var(--accent);
+  font-weight: 600;
+}
+
+#back-to-workbench:hover {
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+
 .brand-name {
   font-size: 1rem;
   font-weight: 700;

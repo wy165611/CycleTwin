@@ -2474,7 +2474,26 @@ function playPageEntrance() {
   }, 1450);
 }
 
+// Keep the standalone Agent unchanged. The system entry passes only a view
+// preference. Authorization remains with /status and the server's allowlist.
+function workbenchSelection() {
+  if (location.pathname !== '/agent') return null;
+  const back = $('back-to-workbench');
+  back.hidden = false;
+  document.querySelector('.logo').hidden = true;
+  try {
+    const route = sessionStorage.getItem('ct.workbench.route');
+    if (['overview', 'inspection', 'distress', 'sections', 'cycling', 'priority'].includes(route)) {
+      back.href = '/#/' + route;
+    }
+    return sessionStorage.getItem('ct.workbench.dataset');
+  } catch {
+    return null;
+  }
+}
+
 async function init() {
+  const selection = workbenchSelection();
   if ($('cmd-kbd')) {
     const isMac = /Mac|iPhone|iPad|iPod/i.test(navigator.platform || navigator.userAgent);
     $('cmd-kbd').textContent = isMac ? '⌘K' : 'Ctrl K';
@@ -2505,6 +2524,7 @@ async function init() {
     $('model').dataset.state = 'idle';
     for (const id of data.datasets) add($('dataset'), 'option', id).value = id;
     if (isDemo) $('dataset').value = 'demo';
+    if (selection && data.datasets.includes(selection)) $('dataset').value = selection;
     syncDatasetIndicators();
 
     const notices = [];
