@@ -1,34 +1,334 @@
 <!doctype html>
-<html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>CycleTwin · 研究助手</title><link rel="stylesheet" href="/style.css"><script defer src="/app.js"></script></head>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>CycleTwin · 本地研究助手</title>
+  <link rel="stylesheet" href="/style.css">
+  <script defer src="/app.js"></script>
+</head>
 <body>
-<header><div class="logo"><svg width="35" height="35" viewBox="0 0 36 36" aria-hidden="true"><path d="M28 7A14 14 0 1 0 28 29M29 13H17a5 5 0 0 0 0 10h12" fill="none" stroke="currentColor" stroke-width="4"/><circle cx="30" cy="18" r="2" fill="currentColor"/></svg>CycleTwin</div><span class="crumb">研究助手</span><span id="mode">连接中</span><button id="reset">清空对话</button></header>
-<main>
-<aside>
-<h2>工作环境</h2>
-<label for="dataset">授权数据集</label><select id="dataset"><option value="">不使用数据集</option></select>
-<dl><dt>文字 PDF</dt><dd id="docs">—</dd><dt>向量检索</dt><dd id="encoder">—</dd><dt>意图分类</dt><dd id="model">—</dd></dl>
-<p id="notice"></p>
-<details><summary>能力与限制</summary><p>仅读取已授权记录，每次提问独立处理。报告是核查草稿。风险评估、仿真、优化尚未实现，不提供安全结论。</p></details>
-</aside>
-<section>
-<div id="intro">
-<svg class="map" viewBox="0 0 660 145" aria-hidden="true">
-<defs><pattern id="mesh" width="21" height="21" patternUnits="userSpaceOnUse"><circle cx="2" cy="2" r="1" fill="#305168"/></pattern></defs>
-<rect width="660" height="145" fill="url(#mesh)"/>
-<g fill="none" stroke="#254355" stroke-width="1.4"><path d="M0 50H175L239 114H430L526 18H660M10 119H120L213 26H350L435 111H660M270 144V88L357 1M553 144V79L615 17M60 0V145M491 0V144"/><path d="M0 84H169L240 13H437L559 135H660M134 0V144M600 0V145"/></g>
-<path d="M9 103H134Q144 103 153 94L194 53Q206 41 217 41H289L375 112H431L503 40H641" fill="none" stroke="#43dfc0" stroke-width="3"/>
-<g fill="#0d1d2a" stroke="#43dfc0" stroke-width="3"><circle cx="10" cy="103" r="6"/><circle cx="641" cy="40" r="6"/><circle cx="194" cy="53" r="4"/><circle cx="431" cy="112" r="4"/></g>
-<g transform="translate(330 73)"><circle r="51" fill="#0c1b27" stroke="#295468"/><circle r="43" fill="#11303b"/><g fill="none" stroke="#77f1d6" stroke-width="3" stroke-linejoin="round" stroke-linecap="round"><circle cx="-18" cy="9" r="12"/><circle cx="18" cy="9" r="12"/><path d="M-18 9L-7 -10L1 9H-18M1 9L13 -10H-7L-10 -16H-15M-4 -16H-10M18 9L11 -18H19"/></g></g>
-</svg>
-<h1>想核对什么？</h1><p>检索文献原文，查看病害记录，或复算匿名骑行统计。</p>
-<div id="prompts"></div>
-</div>
-<div id="thread" aria-live="polite"></div>
-<form id="composer">
-<textarea id="question" aria-label="提问" placeholder="输入问题，或点选上方任务…" maxlength="500" rows="2" required></textarea>
-<div class="actions"><select id="intent" aria-label="任务类型"></select><button id="send" disabled>发送 ↑</button></div>
-</form>
-<footer>按 Enter 发送，Shift + Enter 换行 · 请勿输入个人信息</footer>
-</section>
-</main></body></html>
+  <header id="topbar" class="topbar">
+    <div class="topbar-left">
+      <button type="button" id="drawer-open" class="icon-btn" aria-label="打开工作环境" aria-expanded="false" aria-controls="sidebar">
+        <svg width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true">
+          <path d="M3 5h14M3 10h14M3 15h14"/>
+        </svg>
+      </button>
+      <div class="logo">
+        <svg width="26" height="26" viewBox="0 0 36 36" aria-hidden="true">
+          <path d="M28 7A14 14 0 1 0 28 29M29 13H17a5 5 0 0 0 0 10h12" fill="none" stroke="currentColor" stroke-width="3.6" stroke-linecap="round"/>
+          <circle cx="30" cy="18" r="2.2" fill="currentColor"/>
+        </svg>
+        <span class="brand-name">Cycle<span class="brand-accent">Twin</span></span>
+      </div>
+      <span class="crumb">本地研究助手</span>
+    </div>
+
+    <div class="topbar-right">
+      <div class="header-status">
+        <span id="mode" class="env-pill" data-state="connecting">连接中</span>
+        <span id="top-dataset-badge" class="dataset-pill" hidden></span>
+      </div>
+      <div class="header-actions">
+        <button type="button" id="cmd-open" class="btn-cmd" aria-label="搜索命令" title="搜索命令 (⌘K / Ctrl+K)">
+          <svg width="15" height="15" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true">
+            <circle cx="8.5" cy="8.5" r="5.5"/>
+            <path d="M13 13l4 4"/>
+          </svg>
+          <span class="cmd-label">搜索命令</span>
+          <kbd id="cmd-kbd">⌘K</kbd>
+        </button>
+        <button type="button" id="new-session" class="btn-new" aria-label="新会话" title="新建独立会话">
+          <svg width="15" height="15" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true">
+            <path d="M10 4v12M4 10h12"/>
+          </svg>
+          <span class="btn-new-label">新会话</span>
+        </button>
+        <button type="button" id="reset" class="btn-reset" aria-label="清空对话" title="清空当前对话并新建会话" disabled>
+          <svg width="16" height="16" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M3.5 5.5h13M8 5.5V3.8a.8.8 0 0 1 .8-.8h2.4a.8.8 0 0 1 .8.8v1.7M6 5.5l.7 10.2a1.2 1.2 0 0 0 1.2 1.1h4.2a1.2 1.2 0 0 0 1.2-1.1L14 5.5"/>
+          </svg>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <div id="drawer-backdrop" class="drawer-backdrop" hidden></div>
+
+  <main class="workspace">
+    <aside id="sidebar" class="sidebar" aria-label="工作环境">
+      <div class="drawer-head">
+        <h2>工作环境</h2>
+        <button type="button" id="drawer-close" class="icon-btn" aria-label="关闭工作环境">
+          <svg width="18" height="18" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true">
+            <path d="M5 5l10 10M15 5L5 15"/>
+          </svg>
+        </button>
+      </div>
+
+      <section class="side-section">
+        <label class="side-heading" for="dataset">授权数据集</label>
+        <div class="select-wrap">
+          <select id="dataset">
+            <option value="">不使用数据集</option>
+          </select>
+          <svg class="select-chevron" width="14" height="14" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M5.5 7.5L10 12l4.5-4.5"/>
+          </svg>
+        </div>
+        <div id="demo-data-note" class="demo-banner" hidden>
+          <div class="demo-title">合成演示数据</div>
+          <p>当前记录与文献仅用于离线验证，不代表真实路段或科研结论。</p>
+        </div>
+      </section>
+
+      <section class="side-section">
+        <div class="side-heading">可用资料与会话</div>
+        <dl class="meta-list">
+          <dt>文字 PDF</dt><dd id="docs">—</dd>
+          <dt>当前会话</dt><dd id="session-state">会话准备中</dd>
+        </dl>
+      </section>
+
+      <section id="contextbox" class="side-section" aria-live="polite">
+        <details id="budget-details" class="budget-disclosure">
+          <summary class="budget-summary">
+            <div class="budget-summary-top">
+              <span class="budget-summary-label">会话用量</span>
+              <b id="context-pct" class="context-pct">0%</b>
+            </div>
+            <progress id="context-bar" class="sr-only" max="100" value="0"></progress>
+            <div class="budget-track" aria-hidden="true">
+              <div id="budget-fill" class="budget-fill"></div>
+              <span class="budget-tick budget-tick-75"></span>
+              <span class="budget-tick budget-tick-90"></span>
+            </div>
+          </summary>
+
+          <div class="budget-body">
+            <div class="context-readout">
+              <b id="context-used">—</b>
+              <span class="context-limit">/ 16,384 tokens</span>
+            </div>
+            <div id="turn-row" class="turn-row" hidden>
+              <div id="turn-cells" class="turn-cells" aria-hidden="true"></div>
+              <span id="turn-text" class="turn-text">0/20</span>
+            </div>
+            <small id="context-method">等待会话…</small>
+            <dl class="meta-list budget-meta">
+              <dt>向量检索</dt><dd id="encoder">—</dd>
+              <dt>意图分类</dt><dd id="model" data-state="idle">—</dd>
+            </dl>
+            <p id="context-warning" hidden></p>
+          </div>
+        </details>
+      </section>
+
+      <section id="notice-section" class="side-section" hidden>
+        <div class="side-heading">环境说明</div>
+        <p id="notice"></p>
+      </section>
+
+      <section class="side-section">
+        <details id="limits-details" class="limits">
+          <summary>能力与限制</summary>
+          <ul>
+            <li>仅读取已授权记录。</li>
+            <li>同一会话保留有界短问答与受控摘要（不含引用原文、记录、工具输出或历史图片）并随本轮发送给模型；刷新可恢复当前会话，新会话、清空或过期后不继承。</li>
+            <li>自动模式中的问候、普通聊天和路面概念由 Qwen4 直接作答，不先检索；需要规范原文或授权数据时才走本地工具。</li>
+            <li>自动模式输入“再查一次”可复用本会话上次成功任务，不跨数据集。</li>
+            <li>上下文按每轮发送内容保守估算，含历史、系统提示、工具定义、输出余量和安全余量；接近 16,384 tokens 提醒，超出预算或轮数/内存上限时本轮拒绝，不调用模型或工具，请新建会话。</li>
+            <li>报告是核查草稿；多项证据共现不代表因果关联，未验证前不作安全结论。</li>
+          </ul>
+          <div id="planned-capabilities" class="planned-box">
+            <div class="planned-title">规划中（暂未实现，不可作为任务发送）</div>
+            <ul class="planned-list">
+              <li><b>风险评估</b>：路段综合风险等级判定与预警，尚在规划中。</li>
+              <li><b>数字孪生仿真</b>：基于路段场景的推演仿真，尚在规划中。</li>
+              <li><b>养护优化</b>：养护方案排序与工期优化，尚在规划中。</li>
+            </ul>
+          </div>
+        </details>
+      </section>
+
+      <div class="sidebar-privacy">
+        <svg width="13" height="13" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <rect x="4" y="9" width="12" height="8" rx="2"/>
+          <path d="M7 9V6.5a3 3 0 0 1 6 0V9"/>
+        </svg>
+        <span>127.0.0.1 本地回环 · 请勿输入个人信息</span>
+      </div>
+    </aside>
+
+    <div id="sidebar-resizer" class="resizer" role="separator" aria-orientation="vertical" aria-label="调整侧栏宽度" aria-valuemin="200" aria-valuemax="380" aria-valuenow="224" tabindex="0"></div>
+
+    <section id="stage" class="stage">
+      <div id="mobile-context-alert" class="mobile-alert" role="status" aria-live="polite" hidden></div>
+
+      <div id="stage-scroll" class="stage-scroll">
+        <div class="stage-inner">
+          <div id="intro">
+            <div class="intro-header">
+              <h1>想核对什么？</h1>
+              <p class="intro-lead">点选线路节点确定任务并填入问题，或在草稿里点击数字回查来源、复算越线口径。</p>
+            </div>
+
+            <div id="route-board" class="route-board" data-selected="auto">
+              <div class="route-board-bar">
+                <span class="route-board-hint">悬停或聚焦预览支线 · 点击选定并预填问题</span>
+                <div class="route-legend" aria-hidden="true">
+                  <span><i class="legend-dot legend-dot-idle"></i>可选</span>
+                  <span><i class="legend-dot legend-dot-lit"></i>高亮</span>
+                </div>
+              </div>
+              <div class="route-canvas">
+                <svg class="route-svg" viewBox="0 0 760 228" fill="none" aria-hidden="true">
+                  <path class="route-branch route-branch-knowledge" pathLength="1" d="M316 34H342L360 114H380"/>
+                  <path class="route-branch route-branch-distress" pathLength="1" d="M316 114H380"/>
+                  <path class="route-branch route-branch-cycling" pathLength="1" d="M316 194H342L360 114H380"/>
+                  <path class="route-branch route-branch-stem" pathLength="1" d="M402 114H446"/>
+                  <circle class="route-pulse-dot" data-branch="knowledge" cx="316" cy="34" r="4.5" opacity="0"/>
+                  <circle class="route-pulse-dot" data-branch="distress" cx="316" cy="114" r="4.5" opacity="0"/>
+                  <circle class="route-pulse-dot" data-branch="cycling" cx="316" cy="194" r="4.5" opacity="0"/>
+                  <g class="route-hub-badge">
+                    <circle class="route-hub-ring" cx="380" cy="114" r="22"/>
+                    <g transform="translate(380 114)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="route-hub-bike">
+                      <circle cx="-8.5" cy="4" r="5"/>
+                      <circle cx="8.5" cy="4" r="5"/>
+                      <path d="M-8.5 4L-3 -5L0.5 4H-8.5M0.5 4L5.5 -5H-3L-4.5 -8H-7M-1.5 -8H-4.5M8.5 4L5 -8.5H9"/>
+                    </g>
+                  </g>
+                </svg>
+                <div id="route-nodes" class="route-nodes"></div>
+              </div>
+            </div>
+          </div>
+
+          <div id="thread" aria-live="polite"></div>
+        </div>
+      </div>
+
+      <div class="composer-dock">
+        <div class="stage-inner-dock">
+          <div id="draft-conflict" class="draft-conflict" role="region" aria-label="保留或替换当前输入" hidden>
+            <span id="draft-conflict-text">输入框已有内容，要如何填入示例？</span>
+            <div class="draft-conflict-actions">
+              <button type="button" id="draft-insert" class="btn-inline">插入到末尾</button>
+              <button type="button" id="draft-replace" class="btn-inline btn-inline-accent">替换当前内容</button>
+              <button type="button" id="draft-cancel" class="btn-inline">取消</button>
+            </div>
+          </div>
+
+          <div id="draft-undo-bar" class="draft-undo-bar" hidden>
+            <span>已替换为所选示例</span>
+            <button type="button" id="draft-undo" class="btn-inline">撤销替换</button>
+          </div>
+
+          <form id="composer">
+            <div id="image-preview" class="image-preview" hidden>
+              <div class="image-thumb" aria-hidden="true">
+                <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                  <rect x="3" y="4" width="18" height="16" rx="2.5"/>
+                  <circle cx="8.5" cy="9.5" r="1.5"/>
+                  <path d="M4.5 17.5l4.5-4.5 3.5 3.5 2.5-2.5 4.5 3.5"/>
+                </svg>
+              </div>
+              <div class="image-meta">
+                <span id="image-name" class="image-name"></span>
+                <small id="imagenote" class="image-note"></small>
+              </div>
+              <button type="button" id="clear-image" class="btn-clear-img" aria-label="移除图片" title="移除图片" hidden>×</button>
+            </div>
+
+            <label class="sr-only" for="question">提问内容</label>
+            <textarea id="question" aria-label="提问" placeholder="输入研究问题，或选用示例…" maxlength="500" rows="2" required></textarea>
+
+            <div class="composer-toolbar">
+              <div class="toolbar-left">
+                <div id="imagebox" hidden>
+                  <label for="image" class="file-trigger" aria-label="附路面图片" title="附路面图片（单张 PNG / JPEG / WebP，≤4 MiB，最长边≤2048 px）">
+                    <svg width="16" height="16" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                      <rect x="2.5" y="3.5" width="15" height="13" rx="2"/>
+                      <circle cx="7.2" cy="8.2" r="1.4"/>
+                      <path d="M3.5 14.5l4-3.8 3.2 3 2.5-2.3 3.3 3.1"/>
+                    </svg>
+                  </label>
+                  <input type="file" id="image" class="sr-file" accept="image/png,image/jpeg,image/webp">
+                </div>
+
+                <div id="intent-tabs" class="segmented" role="radiogroup" aria-label="任务类型"></div>
+
+                <div id="mobile-intent-wrap" class="mobile-intent-wrap">
+                  <button type="button" id="mobile-intent-btn" class="mobile-intent-btn" aria-expanded="false" aria-controls="mobile-intent-menu">
+                    <span class="mobile-intent-prefix">任务：</span>
+                    <span id="mobile-intent-label">自动识别</span>
+                    <svg width="14" height="14" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                      <path d="M5.5 7.5L10 12l4.5-4.5"/>
+                    </svg>
+                  </button>
+                  <div id="mobile-intent-menu" class="mobile-intent-menu" role="radiogroup" aria-label="选择任务类型" hidden></div>
+                </div>
+
+                <select id="intent" class="sr-only" tabindex="-1" aria-hidden="true"></select>
+              </div>
+
+              <div class="toolbar-right">
+                <span id="char-count" class="char-count" hidden>0 / 500</span>
+                <span id="elapsed" class="elapsed" title="最长等待 125 s" hidden></span>
+                <button type="button" id="cancel" class="btn-cancel" aria-label="取消等待" title="取消等待" hidden>
+                  <span class="stop-square" aria-hidden="true"></span>
+                </button>
+                <button type="submit" id="send" class="btn-send is-empty" aria-label="发送" title="发送" disabled>
+                  <svg width="18" height="18" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <path d="M10 16V4M4.5 9.5L10 4l5.5 5.5"/>
+                  </svg>
+                </button>
+              </div>
+            </div>
+          </form>
+
+          <footer>
+            <span class="footer-keys">按 Enter 发送，Shift + Enter 换行</span>
+            <span class="footer-privacy"> · 127.0.0.1 本地回环 · 请勿输入个人信息</span>
+          </footer>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <dialog id="cmd-palette" class="cmd-palette" closedby="any" aria-label="快捷命令面板">
+    <div class="cmd-panel">
+      <div class="cmd-search-row">
+        <svg width="16" height="16" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true">
+          <circle cx="8.5" cy="8.5" r="5.5"/>
+          <path d="M13 13l4 4"/>
+        </svg>
+        <label class="sr-only" for="cmd-input">搜索快捷命令</label>
+        <input id="cmd-input" type="text" role="combobox" aria-autocomplete="list" aria-expanded="true" aria-controls="cmd-list" placeholder="搜索任务、示例、数据集、设置或规划说明…" autocomplete="off" spellcheck="false">
+        <kbd class="cmd-esc">ESC</kbd>
+      </div>
+      <div id="cmd-list" class="cmd-list" role="listbox" aria-label="可用命令"></div>
+      <div id="cmd-empty" class="cmd-empty" hidden>未找到匹配的命令</div>
+      <div class="cmd-footer">
+        <span>↑↓ 选择</span>
+        <span>Enter 执行</span>
+        <span>Esc 关闭</span>
+      </div>
+    </div>
+  </dialog>
+
+  <dialog id="confirm-clear-dialog" class="confirm-dialog" closedby="closerequest" aria-labelledby="confirm-clear-title">
+    <div class="confirm-panel">
+      <h1 id="confirm-clear-title">清空当前对话？</h1>
+      <p id="confirm-clear-desc">清空后将删除当前会话对话记录并新建空白会话，本地授权资料与数据集不受影响。</p>
+      <form method="dialog" class="confirm-actions">
+        <button type="submit" value="cancel" class="btn-secondary" autofocus>取消</button>
+        <button type="submit" value="confirm" class="btn-danger">确认清空</button>
+      </form>
+    </div>
+  </dialog>
+
+  <div id="toast-stack" class="toast-stack" aria-live="polite" aria-atomic="false"></div>
+</body>
+</html>

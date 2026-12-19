@@ -1,0 +1,323 @@
+{
+  "app": "http://127.0.0.1:8781/",
+  "viewport": [
+    1280,
+    900
+  ],
+  "checks": [
+    {
+      "name": "ui_init_vision_enabled",
+      "ok": true,
+      "detail": {
+        "title": "CycleTwin · 研究助手",
+        "mode": "合成演示",
+        "model": "Qwen4 · 待请求",
+        "imageBoxHidden": false,
+        "intentOptions": [
+          "auto",
+          "knowledge",
+          "distress",
+          "cycling",
+          "draft",
+          "risk",
+          "simulation",
+          "optimization",
+          "image_observation"
+        ],
+        "promptLabels": [
+          "文献检索",
+          "病害查询",
+          "骑行统计",
+          "核查草稿",
+          "图片观察"
+        ],
+        "notice": "当前记录与文献均为合成样本。 Qwen4 模式：问题和可选图片会发送至固定回环模型服务；原文与数值仍由本地工具生成。图片观察仅基于当前图片，不是检测或量测。"
+      }
+    },
+    {
+      "name": "ui_rejects_non_image_type",
+      "ok": true,
+      "detail": {
+        "files": 0,
+        "note": "图片不支持或超过 4 MiB。"
+      }
+    },
+    {
+      "name": "ui_shows_selected_image",
+      "ok": true,
+      "detail": "road_crack.png · 89 KiB"
+    },
+    {
+      "name": "browser_natural_crack",
+      "ok": true,
+      "detail": {
+        "text": "图片观察 · 不是检测或量测CycleTwin · 图片观察\n图片观察（不是检测或量测）：疑似可见裂纹\n可见描述：可见颗粒状路表纹理；可见疑似连续线状裂纹\n说明：仅基于当前上传图片的可见观察，不是检测或量测，不查询道路记录或本地文献，不提供尺寸量测或工程处置建议。\n\n计划 图片观察\n\n[1] 图片观察 · 完成",
+        "strong": "CycleTwin · 图片观察",
+        "observation": "图片观察 · 不是检测或量测",
+        "answer": "图片观察（不是检测或量测）：疑似可见裂纹\n可见描述：可见颗粒状路表纹理；可见疑似连续线状裂纹\n说明：仅基于当前上传图片的可见观察，不是检测或量测，不查询道路记录或本地文献，不提供尺寸量测或工程处置建议。",
+        "blockquotes": [],
+        "quotes": [],
+        "details": [
+          "{\n  \"surface_visibility\": \"清晰路表\",\n  \"surface_texture\": \"颗粒状\",\n  \"crack_status\": \"疑似可见裂纹\",\n  \"notice\": \"图片观察（不是检测或量测）\"\n}"
+        ],
+        "model": "Qwen4 · 上次成功",
+        "lastUser": "只根据这张图描述可见的路表纹理和是否有连续裂纹；对看不清的内容请说看不清，不查询以前的道路记录，不估算宽度深度 [附图片: road_crack.png]"
+      }
+    },
+    {
+      "name": "ui_clears_after_send",
+      "ok": true,
+      "detail": {
+        "question": "",
+        "files": 0
+      }
+    },
+    {
+      "name": "browser_natural_clean",
+      "ok": true,
+      "detail": {
+        "text": "图片观察 · 不是检测或量测CycleTwin · 图片观察\n图片观察（不是检测或量测）：未见明显裂纹\n可见描述：可见颗粒状路表纹理；未见明显连续裂纹\n说明：仅基于当前上传图片的可见观察，不是检测或量测，不查询道路记录或本地文献，不提供尺寸量测或工程处置建议。\n\n计划 图片观察\n\n[1] 图片观察 · 完成",
+        "strong": "CycleTwin · 图片观察",
+        "observation": "图片观察 · 不是检测或量测",
+        "answer": "图片观察（不是检测或量测）：未见明显裂纹\n可见描述：可见颗粒状路表纹理；未见明显连续裂纹\n说明：仅基于当前上传图片的可见观察，不是检测或量测，不查询道路记录或本地文献，不提供尺寸量测或工程处置建议。",
+        "blockquotes": [],
+        "quotes": [],
+        "details": [
+          "{\n  \"surface_visibility\": \"清晰路表\",\n  \"surface_texture\": \"颗粒状\",\n  \"crack_status\": \"未见明显裂纹\",\n  \"notice\": \"图片观察（不是检测或量测）\"\n}"
+        ],
+        "model": "Qwen4 · 上次成功",
+        "lastUser": "只根据这张图描述可见的路表纹理和是否有连续裂纹；对看不清的内容请说看不清，不查询以前的道路记录，不估算宽度深度 [附图片: road_clean.png]"
+      }
+    },
+    {
+      "name": "browser_two_images_correspond",
+      "ok": true,
+      "detail": {
+        "crack": "图片观察（不是检测或量测）：疑似可见裂纹\n可见描述：可见颗粒状路表纹理；可见疑似连续线状裂纹\n说明：仅基于当前上传图片的可见观察，不是检测或量测，不查询道路记录或本地文献，不提供尺寸量测或工程处置建议。",
+        "clean": "图片观察（不是检测或量测）：未见明显裂纹\n可见描述：可见颗粒状路表纹理；未见明显连续裂纹\n说明：仅基于当前上传图片的可见观察，不是检测或量测，不查询道路记录或本地文献，不提供尺寸量测或工程处置建议。"
+      }
+    },
+    {
+      "name": "browser_explicit_ui_blur",
+      "ok": true,
+      "detail": {
+        "text": "图片观察 · 不是检测或量测CycleTwin · 图片观察\n图片观察（不是检测或量测）：无法判断\n可见描述：路表纹理看不清；无法确认是否存在连续裂纹（看不清或无法判断）\n说明：仅基于当前上传图片的可见观察，不是检测或量测，不查询道路记录或本地文献，不提供尺寸量测或工程处置建议。\n\n计划 图片观察\n\n[1] 图片观察 · 完成",
+        "strong": "CycleTwin · 图片观察",
+        "observation": "图片观察 · 不是检测或量测",
+        "answer": "图片观察（不是检测或量测）：无法判断\n可见描述：路表纹理看不清；无法确认是否存在连续裂纹（看不清或无法判断）\n说明：仅基于当前上传图片的可见观察，不是检测或量测，不查询道路记录或本地文献，不提供尺寸量测或工程处置建议。",
+        "blockquotes": [],
+        "quotes": [],
+        "details": [
+          "{\n  \"surface_visibility\": \"模糊\",\n  \"surface_texture\": \"看不清\",\n  \"crack_status\": \"无法判断\",\n  \"notice\": \"图片观察（不是检测或量测）\"\n}"
+        ],
+        "model": "Qwen4 · 上次成功",
+        "lastUser": "只根据这张图描述可见的路表纹理和是否有连续裂纹；对看不清的内容请说看不清，不查询以前的道路记录，不估算宽度深度 [附图片: road_blur.png]"
+      }
+    },
+    {
+      "name": "browser_explicit_ui_nonroad",
+      "ok": true,
+      "detail": {
+        "text": "图片观察 · 不是检测或量测CycleTwin · 图片观察\n图片观察（不是检测或量测）：无法判断\n可见描述：画面未显示可辨认的道路表面；无法确认是否存在连续裂纹（看不清或无法判断）\n说明：仅基于当前上传图片的可见观察，不是检测或量测，不查询道路记录或本地文献，不提供尺寸量测或工程处置建议。\n\n计划 图片观察\n\n[1] 图片观察 · 完成",
+        "strong": "CycleTwin · 图片观察",
+        "observation": "图片观察 · 不是检测或量测",
+        "answer": "图片观察（不是检测或量测）：无法判断\n可见描述：画面未显示可辨认的道路表面；无法确认是否存在连续裂纹（看不清或无法判断）\n说明：仅基于当前上传图片的可见观察，不是检测或量测，不查询道路记录或本地文献，不提供尺寸量测或工程处置建议。",
+        "blockquotes": [],
+        "quotes": [],
+        "details": [
+          "{\n  \"surface_visibility\": \"非道路\",\n  \"surface_texture\": \"不适用\",\n  \"crack_status\": \"无法判断\",\n  \"notice\": \"图片观察（不是检测或量测）\"\n}"
+        ],
+        "model": "Qwen4 · 上次成功",
+        "lastUser": "只根据这张图描述可见的路表纹理和是否有连续裂纹；对看不清的内容请说看不清，不查询以前的道路记录，不估算宽度深度 [附图片: nonroad.png]"
+      }
+    },
+    {
+      "name": "browser_local_normative_path",
+      "ok": true,
+      "detail": {
+        "text": "CycleTwin · 完成\n原文摘录见《合成巡检笔记.pdf》第 2 页。请核对适用范围，未经模型验证。\n\n计划 文献检索\n\n原文摘录 · 合成巡检笔记.pdf · PDF 第 2 页\n合成示例：巡检照片不能用于骑行测速，应另用连续视频核对。\n页内字符 0 · SHA-256 250e6f1432c4\n[1] 文献检索 · 完成",
+        "strong": "CycleTwin · 完成",
+        "observation": null,
+        "answer": "原文摘录见《合成巡检笔记.pdf》第 2 页。请核对适用范围，未经模型验证。",
+        "blockquotes": [
+          "原文摘录 · 合成巡检笔记.pdf · PDF 第 2 页"
+        ],
+        "quotes": [
+          "合成示例：巡检照片不能用于骑行测速，应另用连续视频核对。"
+        ],
+        "details": [
+          "{\n  \"citations\": [\n    {\n      \"id\": \"dae7b99b-1b41-552e-9b4e-662e3546734c\",\n      \"document\": \"合成巡检笔记.pdf\",\n      \"page\": 2,\n      \"start\": 0,\n      \"sha256\": \"250e6f1432c4a69c6aef1feaa8fbed3ff9242ff02f6e2f2487c5fe8a55b4e0eb\",\n      \"quote\": \"合成示例：巡检照片不能用于骑行测速，应另用连续视频核对。\",\n      \"score\": 0.57836\n    }\n  ],\n  \"reason\": \"excerpt\"\n}"
+        ],
+        "model": "Qwen4 · 上次成功",
+        "lastUser": "巡检照片能用于骑行测速吗？"
+      }
+    },
+    {
+      "name": "browser_speed_method_with_image_local",
+      "ok": true,
+      "detail": {
+        "text": "CycleTwin · 完成\n原文摘录见《合成巡检笔记.pdf》第 2 页。请核对适用范围，未经模型验证。\n\n计划 文献检索\n\n原文摘录 · 合成巡检笔记.pdf · PDF 第 2 页\n合成示例：巡检照片不能用于骑行测速，应另用连续视频核对。\n页内字符 0 · SHA-256 250e6f1432c4\n[1] 文献检索 · 完成",
+        "strong": "CycleTwin · 完成",
+        "observation": null,
+        "answer": "原文摘录见《合成巡检笔记.pdf》第 2 页。请核对适用范围，未经模型验证。",
+        "blockquotes": [
+          "原文摘录 · 合成巡检笔记.pdf · PDF 第 2 页"
+        ],
+        "quotes": [
+          "合成示例：巡检照片不能用于骑行测速，应另用连续视频核对。"
+        ],
+        "details": [
+          "{\n  \"citations\": [\n    {\n      \"id\": \"dae7b99b-1b41-552e-9b4e-662e3546734c\",\n      \"document\": \"合成巡检笔记.pdf\",\n      \"page\": 2,\n      \"start\": 0,\n      \"sha256\": \"250e6f1432c4a69c6aef1feaa8fbed3ff9242ff02f6e2f2487c5fe8a55b4e0eb\",\n      \"quote\": \"合成示例：巡检照片不能用于骑行测速，应另用连续视频核对。\",\n      \"score\": 0.57836\n    }\n  ],\n  \"reason\": \"excerpt\"\n}"
+        ],
+        "model": "Qwen4 · 上次成功",
+        "lastUser": "巡检照片能用于骑行测速吗？ [附图片: road_crack.png]"
+      }
+    },
+    {
+      "name": "browser_speed_method_synonym_local",
+      "ok": true,
+      "detail": {
+        "text": "CycleTwin · 无证据\n没有足够依据。\n\n计划 文献检索\n\n[1] 文献检索 · 无证据",
+        "strong": "CycleTwin · 无证据",
+        "observation": null,
+        "answer": "没有足够依据。",
+        "blockquotes": [],
+        "quotes": [],
+        "details": [
+          "{\n  \"citations\": [],\n  \"reason\": \"insufficient\"\n}"
+        ],
+        "model": "Qwen4 · 上次成功",
+        "lastUser": "巡检抽帧能用来测骑行速度吗？ [附图片: road_crack.png]"
+      }
+    },
+    {
+      "name": "browser_speed_method_track_local",
+      "ok": true,
+      "detail": {
+        "text": "CycleTwin · 无证据\n没有足够依据。\n\n计划 文献检索\n\n[1] 文献检索 · 无证据",
+        "strong": "CycleTwin · 无证据",
+        "observation": null,
+        "answer": "没有足够依据。",
+        "blockquotes": [],
+        "quotes": [],
+        "details": [
+          "{\n  \"citations\": [],\n  \"reason\": \"insufficient\"\n}"
+        ],
+        "model": "Qwen4 · 上次成功",
+        "lastUser": "骑行轨迹能用来测速吗 [附图片: road_crack.png]"
+      }
+    },
+    {
+      "name": "browser_speed_method_drone_local",
+      "ok": true,
+      "detail": {
+        "text": "CycleTwin · 无证据\n没有足够依据。\n\n计划 文献检索\n\n[1] 文献检索 · 无证据",
+        "strong": "CycleTwin · 无证据",
+        "observation": null,
+        "answer": "没有足够依据。",
+        "blockquotes": [],
+        "quotes": [],
+        "details": [
+          "{\n  \"citations\": [],\n  \"reason\": \"insufficient\"\n}"
+        ],
+        "model": "Qwen4 · 上次成功",
+        "lastUser": "可以用无人机视频测速度吗"
+      }
+    },
+    {
+      "name": "browser_speed_stats_authorized",
+      "ok": true,
+      "detail": {
+        "text": "CycleTwin · 完成\n纳入 4 人。越线可判定 3 人，未知 1 人，越线率 33.33%。请同时查看缺失率及上下界。\n\n计划 骑行统计\n\n[1] 骑行统计 · 完成",
+        "strong": "CycleTwin · 完成",
+        "observation": null,
+        "answer": "纳入 4 人。越线可判定 3 人，未知 1 人，越线率 33.33%。请同时查看缺失率及上下界。",
+        "blockquotes": [],
+        "quotes": [],
+        "details": [
+          "{\n  \"source\": \"synthetic\",\n  \"thresholds\": {\n    \"offset_m\": 0.25,\n    \"slowdown\": 0.15,\n    \"crossing_rate\": 0.05,\n    \"missing_warn\": 0.1\n  },\n  \"total\": 5,\n  \"warnings\": [],\n  \"cohort\": {\n    \"included\": 4,\n    \"excluded_nonfree\": 1,\n    \"unknown_free_flow\": 0\n  },\n  \"speed_counts\": {\n    \"frames\": 1,\n    \"gates\": 1,\n    \"zero_baseline\": 0,\n    \"missing_or_unknown\": 0,\n    \"coded_full_reduction\": 2,\n    \"stops\": 1,\n    \"pushes\": 1\n  },\n  \"metrics\": {\n    \"offset\": {\n      \"yes\": 1,\n      \"no\": 2,\n      \"unknown\": 1,\n      \"denominator\": 3,\n      \"rate\": 0.3333333333333333,\n      \"missing_rate\": 0.25,\n      \"lower\": 0.25,\n      \"upper\": 0.5,\n      \"missing_warning\": true\n    },\n    \"slowdown\": {\n      \"yes\": 3,\n      \"no\": 1,\n      \"unknown\": 0,\n      \"denominator\": 4,\n      \"rate\": 0.75,\n      \"missing_rate\": 0,\n      \"lower\": 0.75,\n      \"upper\": 0.75,\n      \"missing_warning\": false\n    },\n    \"crossing\": {\n      \"yes\": 1,\n      \"no\": 2,\n      \"unknown\": 1,\n      \"denominator\": 3,\n      \"rate\": 0.3333333333333333,\n      \"missing_rate\": 0.25,\n      \"lower\": 0.25,\n      \"upper\": 0.5,\n      \"missing_warning\": true,\n      \"threshold_comparison\": \"at_or_above\"\n    }\n  },\n  \"sha256\": \"1b27600d016499df006aba1639119d19df71aaae7d1f6f44e178826241b04511\"\n}"
+        ],
+        "model": "Qwen4 · 上次成功",
+        "lastUser": "请根据已授权的骑行视频轨迹统计骑行速度，可以吗？"
+      }
+    },
+    {
+      "name": "browser_standard_text_local_knowledge",
+      "ok": true,
+      "detail": {
+        "text": "CycleTwin · 无证据\n没有足够依据。未确认匹配的条文正文，条文说明或目录不能代替正文。\n\n计划 文献检索\n\n[1] 文献检索 · 无证据",
+        "strong": "CycleTwin · 无证据",
+        "observation": null,
+        "answer": "没有足够依据。未确认匹配的条文正文，条文说明或目录不能代替正文。",
+        "blockquotes": [],
+        "quotes": [],
+        "details": [
+          "{\n  \"citations\": [],\n  \"reason\": \"body_required\"\n}"
+        ],
+        "model": "Qwen4 · 上次成功",
+        "lastUser": "请描述路面标准第4.7.2条对自行车专用路的要求"
+      }
+    },
+    {
+      "name": "browser_negated_norm_with_image_observes",
+      "ok": true,
+      "detail": {
+        "text": "图片观察 · 不是检测或量测CycleTwin · 图片观察\n图片观察（不是检测或量测）：疑似可见裂纹\n可见描述：可见颗粒状路表纹理；可见疑似连续线状裂纹\n说明：仅基于当前上传图片的可见观察，不是检测或量测，不查询道路记录或本地文献，不提供尺寸量测或工程处置建议。\n\n计划 图片观察\n\n[1] 图片观察 · 完成",
+        "strong": "CycleTwin · 图片观察",
+        "observation": "图片观察 · 不是检测或量测",
+        "answer": "图片观察（不是检测或量测）：疑似可见裂纹\n可见描述：可见颗粒状路表纹理；可见疑似连续线状裂纹\n说明：仅基于当前上传图片的可见观察，不是检测或量测，不查询道路记录或本地文献，不提供尺寸量测或工程处置建议。",
+        "blockquotes": [],
+        "quotes": [],
+        "details": [
+          "{\n  \"surface_visibility\": \"清晰路表\",\n  \"surface_texture\": \"颗粒状\",\n  \"crack_status\": \"疑似可见裂纹\",\n  \"notice\": \"图片观察（不是检测或量测）\"\n}"
+        ],
+        "model": "Qwen4 · 上次成功",
+        "lastUser": "只看这张照片描述可见路表和裂纹，不要查规范或以往记录。 [附图片: road_crack.png]"
+      }
+    },
+    {
+      "name": "browser_positive_norm_with_image_local",
+      "ok": true,
+      "detail": {
+        "text": "CycleTwin · 无证据\n没有足够依据。未确认匹配的条文正文，条文说明或目录不能代替正文。\n\n计划 文献检索\n\n[1] 文献检索 · 无证据",
+        "strong": "CycleTwin · 无证据",
+        "observation": null,
+        "answer": "没有足够依据。未确认匹配的条文正文，条文说明或目录不能代替正文。",
+        "blockquotes": [],
+        "quotes": [],
+        "details": [
+          "{\n  \"citations\": [],\n  \"reason\": \"body_required\"\n}"
+        ],
+        "model": "Qwen4 · 上次成功",
+        "lastUser": "请查规范：路面标准对自行车专用路的要求是什么？ [附图片: road_crack.png]"
+      }
+    },
+    {
+      "name": "browser_authorized_data_path",
+      "ok": true,
+      "detail": {
+        "text": "CycleTwin · 完成\n道路 synthetic-road 的输入含 1 条病害记录。仅列前 50 条，未作严重度判定。\n\n计划 病害查询\n\n[1] 病害查询 · 完成",
+        "strong": "CycleTwin · 完成",
+        "observation": null,
+        "answer": "道路 synthetic-road 的输入含 1 条病害记录。仅列前 50 条，未作严重度判定。",
+        "blockquotes": [],
+        "quotes": [],
+        "details": [
+          "{\n  \"road\": \"synthetic-road\",\n  \"source\": \"synthetic\",\n  \"scenario\": \"synthetic-central\",\n  \"sha256\": \"5c86b06d95751e4915d694b2e2a6decc7484300187f0a0fee55b7ddbef70dfea\",\n  \"count\": 1,\n  \"records\": [\n    {\n      \"id\": \"synthetic-central-1\",\n      \"kind\": null,\n      \"shape\": \"contour\",\n      \"source\": \"synthetic\",\n      \"grade\": \"B\"\n    }\n  ]\n}"
+        ],
+        "model": "Qwen4 · 上次成功",
+        "lastUser": "查询病害记录和来源"
+      }
+    },
+    {
+      "name": "browser_mobile_observation",
+      "ok": true,
+      "detail": {
+        "answer": "图片观察（不是检测或量测）：疑似可见裂纹\n可见描述：可见颗粒状路表纹理；可见疑似连续线状裂纹\n说明：仅基于当前上传图片的可见观察，不是检测或量测，不查询道路记录或本地文献，不提供尺寸量测或工程处置建议。",
+        "fits": true
+      }
+    }
+  ],
+  "passed": 20,
+  "failed": 0
+}

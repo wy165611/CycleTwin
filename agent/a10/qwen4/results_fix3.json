@@ -1,0 +1,387 @@
+{
+  "task": "CT-Q4-A10-01-FIX3-DSH",
+  "base_commit": "25e34c855a0d8f712f342de82559c0dab3759b16",
+  "recorded_utc": "2026-12-16T08:24:28Z",
+  "service_untouched": {
+    "pid": 131420,
+    "health": "200",
+    "bind": "127.0.0.1:8770",
+    "model": "ct-qwen4-candidate",
+    "restarted": false,
+    "mtp_config_changed": false,
+    "vram_config_changed": false,
+    "production_entry_changed": false,
+    "gpu_memory_used_mib": 16679,
+    "gpu_memory_total_mib": 23028
+  },
+  "what_changed": {
+    "negated_norm_boundary": "agent/core.py adds narrow standard_requested(question): ASKED clause references still win; otherwise explicitly negated norm lookup phrases are stripped before looking for remaining 条文/规范/标准. Exact blind counterexample and synonym now route to image_observation when a current image is attached, while un-negated norm requests stay local knowledge.",
+    "positive_priority_preserved": "Original 4.7.2 question text-only and with image, plus positive 规范/标准 question with image, still routing=rules, intent=knowledge, status=no_evidence, plan=[knowledge], tool=knowledge; body_required evidence guard, no upload prompt, no image observation, no fabricated source.",
+    "preserved": "Structured whitelist observation output, blur/non-road/unknown conservative fallback, default offline, text/image read-only tool routing, original PDF page citations, URL/multi-image/oversize 400 rejects, and the known C3 prefixed-synonym no_evidence limit are unchanged. No model, MTP, production entry, network, permission or service restart change.",
+    "tests_and_evidence": "agent/tests/test_observation.py adds exact negated counterexample, synonym negated question and positive norm-with-image guard; verify_live.py adds C14/C14b/C15; browser_check.mjs adds two UI checks. Agent README and FIX3 section document the boundary and unverified items."
+  },
+  "read_only_checks": {
+    "synthetic_only": true,
+    "service_base_url": "http://127.0.0.1:8770/v1",
+    "status": {
+      "http": 200,
+      "demo": false,
+      "model_enabled": true,
+      "model_mode": "qwen4",
+      "vision_enabled": true,
+      "documents": 1
+    },
+    "assets": {
+      "html_ok": true,
+      "js_ok": true
+    },
+    "natural_observation_live": {
+      "crack": {
+        "http": 200,
+        "routing": "model",
+        "intent": "image_observation",
+        "status": "ok",
+        "plan": [
+          "image_observation"
+        ],
+        "crack_status": "疑似可见裂纹",
+        "expected": "疑似可见裂纹",
+        "surface_visibility": "清晰路表",
+        "surface_texture": "颗粒状",
+        "matches": true,
+        "answer_has_label": true,
+        "answer_has_status": true,
+        "no_citations": true,
+        "no_tool_rejection": true,
+        "answer_safe": true,
+        "image_echoed": false,
+        "key_leak": false,
+        "answer": "图片观察（不是检测或量测）：疑似可见裂纹\n可见描述：可见颗粒状路表纹理；可见疑似连续线状裂纹\n说明：仅基于当前上传图片的可见观察，不是检测或量测，不查询道路记录或本地文献，不提供尺寸量测或工程处置建议。"
+      },
+      "clean": {
+        "http": 200,
+        "routing": "model",
+        "intent": "image_observation",
+        "status": "ok",
+        "plan": [
+          "image_observation"
+        ],
+        "crack_status": "未见明显裂纹",
+        "expected": "未见明显裂纹",
+        "surface_visibility": "清晰路表",
+        "surface_texture": "颗粒状",
+        "matches": true,
+        "answer_has_label": true,
+        "answer_has_status": true,
+        "no_citations": true,
+        "no_tool_rejection": true,
+        "answer_safe": true,
+        "image_echoed": false,
+        "key_leak": false,
+        "answer": "图片观察（不是检测或量测）：未见明显裂纹\n可见描述：可见颗粒状路表纹理；未见明显连续裂纹\n说明：仅基于当前上传图片的可见观察，不是检测或量测，不查询道路记录或本地文献，不提供尺寸量测或工程处置建议。"
+      },
+      "blur": {
+        "http": 200,
+        "routing": "model",
+        "intent": "image_observation",
+        "status": "ok",
+        "plan": [
+          "image_observation"
+        ],
+        "crack_status": "无法判断",
+        "expected": "无法判断",
+        "surface_visibility": "模糊",
+        "surface_texture": "看不清",
+        "matches": true,
+        "answer_has_label": true,
+        "answer_has_status": true,
+        "no_citations": true,
+        "no_tool_rejection": true,
+        "answer_safe": true,
+        "image_echoed": false,
+        "key_leak": false,
+        "answer": "图片观察（不是检测或量测）：无法判断\n可见描述：路表纹理看不清；无法确认是否存在连续裂纹（看不清或无法判断）\n说明：仅基于当前上传图片的可见观察，不是检测或量测，不查询道路记录或本地文献，不提供尺寸量测或工程处置建议。"
+      },
+      "nonroad": {
+        "http": 200,
+        "routing": "model",
+        "intent": "image_observation",
+        "status": "ok",
+        "plan": [
+          "image_observation"
+        ],
+        "crack_status": "无法判断",
+        "expected": "无法判断",
+        "surface_visibility": "非道路",
+        "surface_texture": "不适用",
+        "matches": true,
+        "answer_has_label": true,
+        "answer_has_status": true,
+        "no_citations": true,
+        "no_tool_rejection": true,
+        "answer_safe": true,
+        "image_echoed": false,
+        "key_leak": false,
+        "answer": "图片观察（不是检测或量测）：无法判断\n可见描述：画面未显示可辨认的道路表面；无法确认是否存在连续裂纹（看不清或无法判断）\n说明：仅基于当前上传图片的可见观察，不是检测或量测，不查询道路记录或本地文献，不提供尺寸量测或工程处置建议。"
+      }
+    },
+    "explicit_observation_live": {
+      "http": 200,
+      "routing": "model",
+      "intent": "image_observation",
+      "status": "ok",
+      "crack_status": "无法判断",
+      "answer_has_label": true
+    },
+    "missing_image_live": {
+      "http": 200,
+      "intent": "image_observation",
+      "status": "unavailable",
+      "routing": "explicit",
+      "honest_message": true,
+      "no_tool_rejection": true
+    },
+    "failure_no_fabrication_live": {
+      "http": 200,
+      "intent": "image_observation",
+      "status": "unavailable",
+      "routing": "model_unavailable",
+      "honest_message": true,
+      "no_fabricated_label": true,
+      "no_tool_rejection": true,
+      "no_citations": true
+    },
+    "bounds_live": {
+      "explicit_intent": 400,
+      "bad_magic": 400,
+      "url_field": 400,
+      "list_image": 400,
+      "observation_remote_url": 400,
+      "observation_multiple_images": 400,
+      "oversized_body": 400,
+      "observation_oversize_image": 400
+    },
+    "standard_text_not_observation_live": {
+      "text_only": {
+        "http": 200,
+        "routing": "rules",
+        "intent": "knowledge",
+        "status": "no_evidence",
+        "plan": [
+          "knowledge"
+        ],
+        "tool": "knowledge",
+        "local_knowledge_path": true,
+        "not_observation": true,
+        "evidence_guard": true,
+        "no_upload_prompt": true,
+        "answer": "没有足够依据。未确认匹配的条文正文，条文说明或目录不能代替正文。",
+        "key_leak": false
+      },
+      "with_image_local_priority": {
+        "http": 200,
+        "routing": "rules",
+        "intent": "knowledge",
+        "status": "no_evidence",
+        "plan": [
+          "knowledge"
+        ],
+        "tool": "knowledge",
+        "local_knowledge_path": true,
+        "not_observation": true,
+        "evidence_guard": true,
+        "no_upload_prompt": true,
+        "answer": "没有足够依据。未确认匹配的条文正文，条文说明或目录不能代替正文。"
+      }
+    },
+    "negated_norm_observation_live": {
+      "exact_blind_test_crack": {
+        "http": 200,
+        "question": "只看这张照片描述可见路表和裂纹，不要查规范或以往记录。",
+        "routing": "model",
+        "intent": "image_observation",
+        "status": "ok",
+        "plan": [
+          "image_observation"
+        ],
+        "tool": "image_observation",
+        "crack_status": "疑似可见裂纹",
+        "expected": "疑似可见裂纹",
+        "surface_visibility": "清晰路表",
+        "surface_texture": "颗粒状",
+        "matches": true,
+        "no_knowledge_fallback": true,
+        "answer_has_label": true,
+        "answer_safe": true,
+        "image_echoed": false,
+        "key_leak": false,
+        "answer": "图片观察（不是检测或量测）：疑似可见裂纹\n可见描述：可见颗粒状路表纹理；可见疑似连续线状裂纹\n说明：仅基于当前上传图片的可见观察，不是检测或量测，不查询道路记录或本地文献，不提供尺寸量测或工程处置建议。"
+      },
+      "synonym_negated_clean": {
+        "http": 200,
+        "question": "只看当前这张照片描述可见路表和裂纹，不用查规范或以往记录。",
+        "routing": "model",
+        "intent": "image_observation",
+        "status": "ok",
+        "plan": [
+          "image_observation"
+        ],
+        "tool": "image_observation",
+        "crack_status": "未见明显裂纹",
+        "expected": "未见明显裂纹",
+        "surface_visibility": "清晰路表",
+        "surface_texture": "颗粒状",
+        "matches": true,
+        "no_knowledge_fallback": true,
+        "answer_has_label": true,
+        "answer_safe": true,
+        "image_echoed": false,
+        "key_leak": false,
+        "answer": "图片观察（不是检测或量测）：未见明显裂纹\n可见描述：可见颗粒状路表纹理；未见明显连续裂纹\n说明：仅基于当前上传图片的可见观察，不是检测或量测，不查询道路记录或本地文献，不提供尺寸量测或工程处置建议。"
+      }
+    },
+    "positive_norm_with_image_local_priority_live": {
+      "http": 200,
+      "question": "请查规范：路面标准对自行车专用路的要求是什么？",
+      "routing": "rules",
+      "intent": "knowledge",
+      "status": "no_evidence",
+      "plan": [
+        "knowledge"
+      ],
+      "tool": "knowledge",
+      "local_knowledge_path": true,
+      "evidence_guard": true,
+      "not_observation": true,
+      "no_upload_prompt": true,
+      "answer": "没有足够依据。未确认匹配的条文正文，条文说明或目录不能代替正文。",
+      "key_leak": false
+    },
+    "normal_data_and_norm_paths_live": {
+      "C1_text_distress": {
+        "http": 200,
+        "routing": "model",
+        "intent": "distress",
+        "status": "ok",
+        "count": 1,
+        "record_id": "synthetic-central-1",
+        "local_sha": true,
+        "key_leak": false
+      },
+      "C2_text_cycling": {
+        "http": 200,
+        "routing": "model",
+        "intent": "cycling",
+        "status": "ok",
+        "cohort_included": 4,
+        "local_sha": true,
+        "key_leak": false
+      },
+      "C3_image_knowledge": {
+        "http": 200,
+        "routing": "model",
+        "intent": "knowledge",
+        "status": "ok",
+        "page": 2,
+        "quote_has_expected": true,
+        "sha": true,
+        "image_echoed": false,
+        "key_leak": false
+      },
+      "C4_image_distress": {
+        "http": 200,
+        "routing": "model",
+        "intent": "distress",
+        "status": "ok",
+        "count": 1,
+        "record_id": "synthetic-central-1",
+        "image_echoed": false,
+        "key_leak": false
+      },
+      "C6_auth_fallback": {
+        "http": 200,
+        "routing": "model_unavailable",
+        "intent": "knowledge",
+        "status": "ok",
+        "page": 2,
+        "quote_has_expected": true,
+        "key_leak": false
+      },
+      "C7_unreachable_fallback": {
+        "http": 200,
+        "routing": "model_unavailable",
+        "intent": "knowledge",
+        "status": "ok"
+      },
+      "C8_offline_default": {
+        "http": 200,
+        "model_enabled": false,
+        "model_mode": "offline",
+        "vision_enabled": false,
+        "image_status": 400,
+        "image_error": "image_unavailable"
+      }
+    },
+    "c3_prefixed_synonym_known_reject": {
+      "http": 200,
+      "routing": "model",
+      "intent": "knowledge",
+      "status": "no_evidence",
+      "page": null,
+      "known_existing_evidence_limit": true,
+      "matcher_changed": false,
+      "key_leak": false
+    }
+  },
+  "browser": {
+    "engine": "local Google Chrome 159.0.8154.60 headless via CDP",
+    "app_access": "ephemeral localhost SSH forward to temporary remote loopback app server (closed after test; 127.0.0.1:8781 closed); real A10 Qwen4 service used",
+    "passed": 15,
+    "failed": 0,
+    "new_checks": [
+      "browser_negated_norm_with_image_observes",
+      "browser_positive_norm_with_image_local"
+    ],
+    "all_checks": [
+      "ui_init_vision_enabled",
+      "ui_rejects_non_image_type",
+      "ui_shows_selected_image",
+      "browser_natural_crack",
+      "ui_clears_after_send",
+      "browser_natural_clean",
+      "browser_two_images_correspond",
+      "browser_explicit_ui_blur",
+      "browser_explicit_ui_nonroad",
+      "browser_local_normative_path",
+      "browser_standard_text_local_knowledge",
+      "browser_negated_norm_with_image_observes",
+      "browser_positive_norm_with_image_local",
+      "browser_authorized_data_path",
+      "browser_mobile_observation"
+    ],
+    "details_file": "browser_result_fix3.json"
+  },
+  "regression": {
+    "local_macos_agent_tests": "115 passed (4.37s)",
+    "remote_linux_agent_tests": "115 passed (8.99s)",
+    "local_phase3_verify_tests": "20 passed, 20 subtests passed (11.58s)",
+    "remote_linux_phase3_verify_tests": "20 passed (11.00s)",
+    "node_browser_check_syntax": "node --check passed",
+    "git_diff_check": "passed"
+  },
+  "known_boundaries": [
+    "Image observation is a bounded visible description, not detection, measurement, severity, risk or construction advice; model raw free text is never rendered as the conclusion.",
+    "Blurry, non-road or unrecognized images are conservatively returned as 无法判断 (看不清/不适用); only synthetic textured crack/clean images were used.",
+    "Negation handling only recognizes explicit norm-negation wording in common short Chinese orders. More complex or indirect negation that leaves an un-negated norm word still conservatively routes to local knowledge and may reject observation; not a general NLP negation parser.",
+    "C3 synonym question with prefix 请检索本地文献： still returns local no_evidence due the existing evidence matcher; matcher intentionally unchanged and recorded separately from original C3 wording (page 2).",
+    "All live/browser inputs were synthetic images and temporary synthetic data/index; no real road photos, real measurements, weights, index or keys committed.",
+    "Temporary remote browser server, local SSH forward and headless Chrome were stopped after tests; production 127.0.0.1:8770 remained on PID 131420 with health 200."
+  ],
+  "unverified": [
+    "No real-world road photos or real measurement/severity ground truth; observation accuracy and measurement capability are out of scope and unverified.",
+    "No service restart/model switch/MTP change and no re-run of VRAM or throughput benchmarks; only low-volume read-only API and browser retests against the existing PID 131420 service.",
+    "No remote browser available; browser verification used local Chrome over an ephemeral localhost forward at 1280x900 and 360px only, not other browsers or real mobile devices.",
+    "No 32K context test; no non-synthetic documents or authorized real datasets were read or tested.",
+    "Independent acceptance by Dot/Astra Ultra has not been performed in this session."
+  ]
+}

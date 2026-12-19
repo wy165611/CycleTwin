@@ -1,0 +1,158 @@
+{
+  "base_commit": "3490883cccbc9ca1a76da806c6f4150a04e9cd06",
+  "corpus_cases": {
+    "cases": [
+      {
+        "citations": [],
+        "question": "第9.2.1条路内机动车停车泊位的宽度不宜小于0.5m吗？",
+        "reason": "commentary",
+        "status": "no_evidence"
+      },
+      {
+        "citations": [],
+        "question": "第6.2.11条自行车专用路的设计速度不应大于20km吗？",
+        "reason": "body_required",
+        "status": "no_evidence"
+      },
+      {
+        "citations": [],
+        "question": "第4.5.2条条件受限时，圆曲线的红线加宽应设置在圆曲线的内侧。",
+        "reason": "body_required",
+        "status": "no_evidence"
+      },
+      {
+        "citations": [
+          {
+            "document": "beijing.pdf",
+            "length": 115,
+            "page": 32,
+            "sha256": "10a24c19e7732f326b9b1ce44b4652d0d2078fee657e074fcca2106bcebb1357"
+          }
+        ],
+        "question": "第9.2.1条缓冲区宽度不宜小于多少？",
+        "reason": "body",
+        "status": "ok"
+      },
+      {
+        "citations": [
+          {
+            "document": "beijing.pdf",
+            "length": 51,
+            "page": 24,
+            "sha256": "84c49629ccfa8f7291132fb0d15f805972e4fdfba13d0ab3d3b76fb2ed7e977b"
+          }
+        ],
+        "question": "第6.2.11条自行车专用路的设计速度不应大于20km/h吗？",
+        "reason": "body",
+        "status": "ok"
+      },
+      {
+        "citations": [
+          {
+            "document": "beijing.pdf",
+            "length": 42,
+            "page": 19,
+            "sha256": "19b791794a8fc636474d0f0ec04b99b01fc97aa6af58cce8dd45d1b835075f45"
+          }
+        ],
+        "question": "第4.5.2条圆曲线的红线加宽应设置在圆曲线的哪一侧？",
+        "reason": "body",
+        "status": "ok"
+      },
+      {
+        "citations": [
+          {
+            "document": "beijing.pdf",
+            "length": 42,
+            "page": 19,
+            "sha256": "19b791794a8fc636474d0f0ec04b99b01fc97aa6af58cce8dd45d1b835075f45"
+          }
+        ],
+        "question": "第4.5.2条条件受限时可设置在圆曲线两侧吗？",
+        "reason": "body",
+        "status": "ok"
+      }
+    ],
+    "expected": [
+      "refuse",
+      "refuse",
+      "refuse",
+      "cite",
+      "cite",
+      "cite",
+      "cite"
+    ]
+  },
+  "evidence16": {
+    "correct": [
+      "P01",
+      "P02",
+      "P03",
+      "P04",
+      "P05",
+      "P06",
+      "P07",
+      "P08"
+    ],
+    "false_refusal": [],
+    "sha256": "25cf299740d93b09aec8e98054e7412b1df9a6bbdf6d407697658bac6b3dde99",
+    "unsupported_cited": []
+  },
+  "final": {
+    "correct": [
+      "F01",
+      "F03",
+      "F05"
+    ],
+    "false_refusal": [],
+    "questions_sha256": "f1fc27ea3127a2e058597c6ef0fdb19ad201f499fa05aa36984f83bed2a92ccd",
+    "refused": [
+      "F02",
+      "F04",
+      "F06"
+    ],
+    "sha256": "f26e0aed65e9cce5e78f7e1950a826eb3cbdab562c586c8ba79199d6c26c7925",
+    "unsupported_cited": []
+  },
+  "holdout": {
+    "correct": [
+      "H01",
+      "H02",
+      "H03",
+      "H04",
+      "H05",
+      "H06"
+    ],
+    "false_refusal": [],
+    "refused": [
+      "W01",
+      "W02",
+      "C01",
+      "C02",
+      "T01",
+      "T02",
+      "T03"
+    ],
+    "sha256": "117ead74be89d4ac5a31e196af3921f4d42d7eb081a9022b9fe6aeb616d9c9c8",
+    "unsupported_cited": []
+  },
+  "pairs": {
+    "correct": [
+      "G01",
+      "G03",
+      "G05",
+      "G07",
+      "G09"
+    ],
+    "false_refusal": [],
+    "refused": [
+      "G02",
+      "G04",
+      "G06",
+      "G08",
+      "G10"
+    ],
+    "sha256": "46f1b12f815cc6d6a506ab877bb1668fad886beedfa0d08d323314c5af229017",
+    "unsupported_cited": []
+  }
+}

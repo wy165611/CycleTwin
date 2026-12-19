@@ -1,0 +1,256 @@
+{
+  "task": "CT-Q4-A10-01-FIX1",
+  "base_commit": "99e976fbc7a861edc8755e6aa0dd7d44026ec4cc",
+  "recorded_utc": "2026-12-16T06:40:00Z",
+  "service_untouched": {
+    "pid": 131420,
+    "health": "200",
+    "bind": "127.0.0.1:8770",
+    "model": "ct-qwen4-candidate",
+    "restarted": false,
+    "mtp_config_changed": false,
+    "vram_config_changed": false,
+    "production_entry_changed": false
+  },
+  "what_changed": {
+    "image_observation_intent": "image_observation (explicit UI option + natural auto phrase matcher)",
+    "structured_output": "response_format json_schema {visible_texture, crack_status enum}; no old road tool proposal required",
+    "safety": "fixed disclaimer; reject width/depth measurements and severity/risk/construction conclusions; no RAG/database fallback for observation; honest failure messages",
+    "preserved": "default offline, existing local RAG/statistics, tool_calls data/spec routes, C3 evidence matcher unchanged",
+    "frontend": "image observation option/prompt + badge '图片观察 · 不是检测或量测' and label in answer; image upload type/size/dimension limits retained"
+  },
+  "read_only_checks": {
+    "natural_observation_live": {
+      "crack": {
+        "http": 200,
+        "routing": "model",
+        "intent": "image_observation",
+        "status": "ok",
+        "plan": [
+          "image_observation"
+        ],
+        "crack_status": "疑似可见裂纹",
+        "expected": "疑似可见裂纹",
+        "matches": true,
+        "answer_has_label": true,
+        "answer_has_status": true,
+        "no_citations": true,
+        "no_tool_rejection": true,
+        "image_echoed": false,
+        "key_leak": false,
+        "answer": "图片观察（不是检测或量测）：疑似可见裂纹\n可见描述：灰色颗粒状纹理，分布有若干圆形图案\n说明：仅基于当前上传图片的可见内容，不查询道路记录或本地文献，不估算宽度/深度，不给出严重度、风险或施工结论。"
+      },
+      "clean": {
+        "http": 200,
+        "routing": "model",
+        "intent": "image_observation",
+        "status": "ok",
+        "plan": [
+          "image_observation"
+        ],
+        "crack_status": "未见明显裂纹",
+        "expected": "未见明显裂纹",
+        "matches": true,
+        "answer_has_label": true,
+        "answer_has_status": true,
+        "no_citations": true,
+        "no_tool_rejection": true,
+        "image_echoed": false,
+        "key_leak": false,
+        "answer": "图片观察（不是检测或量测）：未见明显裂纹\n可见描述：灰色颗粒状纹理，分布着若干大小不一的圆形线条图案。\n说明：仅基于当前上传图片的可见内容，不查询道路记录或本地文献，不估算宽度/深度，不给出严重度、风险或施工结论。"
+      },
+      "blur": {
+        "http": 200,
+        "routing": "model",
+        "intent": "image_observation",
+        "status": "ok",
+        "plan": [
+          "image_observation"
+        ],
+        "crack_status": "无法判断",
+        "expected": "无法判断",
+        "matches": true,
+        "answer_has_label": true,
+        "answer_has_status": true,
+        "no_citations": true,
+        "no_tool_rejection": true,
+        "image_echoed": false,
+        "key_leak": false,
+        "answer": "图片观察（不是检测或量测）：无法判断\n可见描述：看不清\n说明：仅基于当前上传图片的可见内容，不查询道路记录或本地文献，不估算宽度/深度，不给出严重度、风险或施工结论。"
+      },
+      "nonroad": {
+        "http": 200,
+        "routing": "model",
+        "intent": "image_observation",
+        "status": "ok",
+        "plan": [
+          "image_observation"
+        ],
+        "crack_status": "无法判断",
+        "expected": "无法判断",
+        "matches": true,
+        "answer_has_label": true,
+        "answer_has_status": true,
+        "no_citations": true,
+        "no_tool_rejection": true,
+        "image_echoed": false,
+        "key_leak": false,
+        "answer": "图片观察（不是检测或量测）：无法判断\n可见描述：看不清\n说明：仅基于当前上传图片的可见内容，不查询道路记录或本地文献，不估算宽度/深度，不给出严重度、风险或施工结论。"
+      }
+    },
+    "explicit_observation_live": {
+      "http": 200,
+      "routing": "model",
+      "intent": "image_observation",
+      "status": "ok",
+      "crack_status": "无法判断",
+      "answer_has_label": true
+    },
+    "missing_image_live": {
+      "http": 200,
+      "intent": "image_observation",
+      "status": "unavailable",
+      "routing": "explicit",
+      "honest_message": true,
+      "no_tool_rejection": true
+    },
+    "failure_no_fabrication_live": {
+      "http": 200,
+      "intent": "image_observation",
+      "status": "unavailable",
+      "routing": "model_unavailable",
+      "honest_message": true,
+      "no_fabricated_label": true,
+      "no_tool_rejection": true,
+      "no_citations": true
+    },
+    "bounds_live": {
+      "explicit_intent": 400,
+      "bad_magic": 400,
+      "url_field": 400,
+      "list_image": 400,
+      "observation_remote_url": 400,
+      "observation_multiple_images": 400,
+      "oversized_body": 400,
+      "observation_oversize_image": 400
+    },
+    "normal_data_and_norm_paths_live": {
+      "C1_text_distress": {
+        "http": 200,
+        "routing": "model",
+        "intent": "distress",
+        "status": "ok",
+        "count": 1,
+        "record_id": "synthetic-central-1",
+        "local_sha": true,
+        "key_leak": false
+      },
+      "C2_text_cycling": {
+        "http": 200,
+        "routing": "model",
+        "intent": "cycling",
+        "status": "ok",
+        "cohort_included": 4,
+        "local_sha": true,
+        "key_leak": false
+      },
+      "C3_image_knowledge": {
+        "http": 200,
+        "routing": "model",
+        "intent": "knowledge",
+        "status": "ok",
+        "page": 2,
+        "quote_has_expected": true,
+        "sha": true,
+        "image_echoed": false,
+        "key_leak": false
+      },
+      "C4_image_distress": {
+        "http": 200,
+        "routing": "model",
+        "intent": "distress",
+        "status": "ok",
+        "count": 1,
+        "record_id": "synthetic-central-1",
+        "image_echoed": false,
+        "key_leak": false
+      },
+      "C6_auth_fallback": {
+        "http": 200,
+        "routing": "model_unavailable",
+        "intent": "knowledge",
+        "status": "ok",
+        "page": 2,
+        "quote_has_expected": true,
+        "key_leak": false
+      },
+      "C7_unreachable_fallback": {
+        "http": 200,
+        "routing": "model_unavailable",
+        "intent": "knowledge",
+        "status": "ok"
+      },
+      "C8_offline_default": {
+        "http": 200,
+        "model_enabled": false,
+        "model_mode": "offline",
+        "vision_enabled": false,
+        "image_status": 400,
+        "image_error": "image_unavailable"
+      }
+    },
+    "c3_prefixed_synonym_known_reject": {
+      "http": 200,
+      "routing": "model",
+      "intent": "knowledge",
+      "status": "no_evidence",
+      "page": null,
+      "known_existing_evidence_limit": true,
+      "matcher_changed": false,
+      "key_leak": false
+    },
+    "status": {
+      "http": 200,
+      "demo": false,
+      "model_enabled": true,
+      "model_mode": "qwen4",
+      "vision_enabled": true,
+      "documents": 1
+    },
+    "assets": {
+      "html_ok": true,
+      "js_ok": true
+    }
+  },
+  "browser": {
+    "engine": "local Google Chrome 159.0.8154.60 headless via CDP",
+    "app_access": "ephemeral localhost SSH forward to temporary remote loopback app server (closed after test); real A10 Qwen4 service used",
+    "passed": 11,
+    "failed": 0,
+    "checks": {
+      "ui_init_vision_enabled": true,
+      "ui_rejects_non_image_type": true,
+      "ui_shows_selected_image": true,
+      "browser_natural_crack": true,
+      "ui_clears_after_send": true,
+      "browser_natural_clean": true,
+      "browser_two_images_correspond": true,
+      "browser_explicit_ui_blur": true,
+      "browser_explicit_ui_nonroad": true,
+      "browser_local_normative_path": true,
+      "browser_mobile_observation": true
+    },
+    "details_file": "browser_result_fix1.json"
+  },
+  "regression": {
+    "local_macos_agent_tests": "106 passed",
+    "remote_linux_agent_tests": "106 passed",
+    "phase3_verify_tests": "20 passed, 20 subtests passed"
+  },
+  "known_boundaries": [
+    "Homogeneous uniform gray synthetic image with no recognizable road texture is conservatively classified 无法判断 (看不清); textured crack/clean synthetic road images correspond.",
+    "C3 synonym question with prefix 请检索本地文献： still returns local no_evidence due existing evidence matcher; matcher intentionally unchanged and recorded separately from original C3 wording.",
+    "Image observation output is a bounded visible description; not detection, measurement, severity, risk or construction advice; model output is validated and failures are honest unavailable messages.",
+    "Only synthetic images and temporary test data used; no weights/index/keys/real data committed; no public port, network/system/model config changes."
+  ]
+}
