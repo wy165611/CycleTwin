@@ -39,7 +39,15 @@
       "url": "https://rosap.ntl.bts.gov/view/dot/28612/dot_28612_DS1.pdf",
       "pages": 146,
       "bytes": 10088383,
-      "sha256": "4bac54879eb85dda0131556d4e9350d89b1e02ee57ce018a4ff5c5353477a896"
+      "sha256": "4bac54879eb85dda0131556d4e9350d89b1e02ee57ce018a4ff5c5353477a896",
+      "ocr_pages": {
+        "114": "left",
+        "115": "right",
+        "117": "up",
+        "118": "up",
+        "119": "up"
+      },
+      "physical_blank_pages": [12, 16, 28, 34, 38, 46, 48, 56, 74, 80, 98, 120, 142, 144, 145]
     },
     {
       "title": "上海市慢行交通规划设计导则",
@@ -268,7 +276,10 @@
       "url": "https://ucprc.ucdavis.edu/PDF/UCPRC-RR-2013-07.pdf",
       "pages": 245,
       "bytes": 17048417,
-      "sha256": "d23ebc04ac5c7ddd5c19ac03816e3f4cb73128a2f9e3f22479401c9296976f48"
+      "sha256": "d23ebc04ac5c7ddd5c19ac03816e3f4cb73128a2f9e3f22479401c9296976f48",
+      "ocr_pages": {
+        "212": "up"
+      }
     },
     {
       "title": "Benner-路面构造平整度与骑行安全",
@@ -377,7 +388,10 @@
       "url": "https://arxiv.org/pdf/1411.1136",
       "pages": 11,
       "bytes": 831341,
-      "sha256": "50f59962b6d71e1a075fcd016365bc6aef0dab8ed83efcf2a51611ba608ad54c"
+      "sha256": "50f59962b6d71e1a075fcd016365bc6aef0dab8ed83efcf2a51611ba608ad54c",
+      "ocr_pages": {
+        "4": "up"
+      }
     }
   ],
   "not_indexed": [
