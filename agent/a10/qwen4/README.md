@@ -1,6 +1,6 @@
 # Qwen4 (Qwen4-35B-A3B-GGUF) A10 部署与接入记录
 
-仅用于离线审阅与复跑；所有测试数据均为合成，不含密钥、真实私件或权重。最终实测见 [results.json](results.json)。
+仅用于离线审阅与复跑；所有测试数据均为合成，不含密钥、真实私件或权重。最终实测见 [results.json](results.json)。跨实例完整复刻快照、30 包依赖锁定与新前端联调步骤见 [A10_REPLICATION_SNAPSHOT.md](A10_REPLICATION_SNAPSHOT.md)（含 [requirements-ct-venv.txt](requirements-ct-venv.txt)、[download_models.example.sh](download_models.example.sh)、[keep_alive.example.py](keep_alive.example.py)）。
 
 CT-Q4-GENERAL-FALLBACK-01（FIX3：普通追问承接上一轮通用解释，有据仍引用；Qwen4 受约束生成短解释并在本地校验）的无依据通用解释验收、实测数与未验证边界见 [general-fallback.md](general-fallback.md)。
 
