@@ -1,6 +1,6 @@
 # CycleTwin 系统前端
 
-[返回项目首页](../../README.md) · [桌面预览](overview.png) · [手机预览](mobile.png)
+[返回项目首页](../../README.md) · [系统范围](../../PRODUCT.md) · [界面设计规范](../../DESIGN.md) · [桌面预览](overview.png) · [手机预览](mobile.png)
 
 ## 启动
 
@@ -67,6 +67,8 @@ python workflow.py --demo > "$REPORT"
 - [workbench/api.py](../../workbench/api.py) 列出允许的静态资源和接口。[reports.py](../../workbench/reports.py) 复用仓库计算模块和服务器端只读授权。前端无需另写净宽或排序算法。
 - `POST /api/overview` 只接收已授权的 `dataset`。演示专用的 `POST /api/inspection` 仅接收空对象，`POST /api/priority` 接收空对象或包含三项非负权重的 `weights`。接口要求同源 JSON，主体不超过 8192 字节。
 - 浏览器可以并行请求静态文件，Agent 仍顺序处理会话写入。工作台与 Agent 独立运行时使用同一套环境和测试依赖。
+
+新增模块时，先在 `workbench/web/app.js` 的 `routes`、`navigation()` 和 `render()` 中接入路由、导航和视图。新增 ES 模块需加入 `workbench/api.py` 的静态资源表。可沿用 `ui.js` 的图标、空状态、转义与格式化方法。若希望从 Agent 返回新模块，也需更新 `agent/web/app.js` 中 `workbenchSelection()` 的允许列表。数据计算放在 Python 侧，并为缺失值和未授权输入添加回归用例。
 
 在已激活的 Python 环境中运行下列检查。浏览器验收脚本会自行创建临时演示和本机随机端口，退出时关闭。
 
