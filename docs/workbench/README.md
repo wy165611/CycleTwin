@@ -14,18 +14,18 @@ sh run.sh --demo
 打开 [http://127.0.0.1:8765/](http://127.0.0.1:8765/)。首次安装会创建共享 Python 环境。若已使用自己的虚拟环境，可在激活后改用以下命令。
 
 ```sh
-python -m pip install -r agent/requirements.txt -r requirements-test.txt
+python -m pip install -r agent/requirements.txt -r requirements-test.txt -r workbench/requirements-video.txt
 python -m workbench --demo
 ```
 
-`--demo` 只读取合成示例，不调用远端模型。可用 `--port 8766` 切换端口。关闭进程会清除演示目录和 Agent 内存会话。服务仅监听 IPv4 回环地址，适合单人本机使用。
+`--demo` 使用合成示例，不加载 YOLO 或调用远端模型。手动上传视频只做抽帧预览。可用 `--port 8766` 切换端口。关闭进程会清除演示目录和 Agent 内存会话。服务仅监听 IPv4 回环地址，适合单人本机使用。
 
 ## 从路段到报告
 
 | 页面 | 操作与数据来源 |
 | --- | --- |
 | 研究工作台 `/#/overview` | 在页头选中央病害或贴路缘病害。点击或拖动路面，或使用滑杆和方向键选择断面。轴测与俯视共享位置。 |
-| 巡检流程 `/#/inspection` | 在演示模式运行合成巡检，或导入 `workflow.py` 的 JSON 输出。区分通过、失败与跳过，逐项给出原因。 |
+| 巡检流程 `/#/inspection` | 上传 MP4 或试跑合成视频，查看[逐帧识别与复核](video.md)。另可单独运行原合成巡检，或导入 `workflow.py` 的 JSON 输出。区分通过、失败与跳过，逐项给出原因。 |
 | 病害档案 `/#/distress` | 按编号或类型查找记录，核对局部坐标、几何表达、深度与尺度，定位最近的已计算断面。 |
 | 断面净宽 `/#/sections` | 核对占用、自由总宽、最大连续净宽和损失率，表格保留原断面顺序和重复值。 |
 | 骑行统计 `/#/cycling` | 查看纳入条件、越线、横移、减速、未知数、各自的有效分母和敏感性上下界。 |
@@ -47,11 +47,13 @@ python -m workbench --demo
 
 系统模式不配置 `CT_INDEX` 和 `CT_BGE_DIR` 时，使用临时空文献库，可先做道路与骑行分析。空数据、文件缺失和校验失败不会填入演示记录。文献索引、模型、视觉能力和独立 Agent 继续遵循 [原有配置](../../agent/README.md)。只启动 Agent 仍使用 `sh agent/run.sh --demo`。
 
-沿用每个输入文件 16 MiB 的控制。为限定交互计算量，页面单批道路支持最多 500 个断面、10,000 个顶点，断面数乘顶点数不超过 100,000。超过时可用原始 `sections.py` 分析。工作台不接收任意文件路径、模型地址或命令。
+授权道路和骑行文件沿用每个输入文件 16 MiB 的控制。为限定交互计算量，页面单批道路支持最多 500 个断面、10,000 个顶点，断面数乘顶点数不超过 100,000。超过时可用原始 `sections.py` 分析。工作台不接收任意文件路径、模型地址或命令。
 
 ## 巡检与导出
 
-完整视频流程依赖 Linux 的 `renameat2` 和支持 `fd` 协议的 FFmpeg、ffprobe。没有这些依赖时，其他分析仍可使用。可以把已有命令行报告保存至本人控制的私有目录，再在页面中导入。
+[视频巡检](video.md)使用 PyAV，可选择直接加载 best.pt 或访问独立推理服务。页面按任务关联档案、净宽情景、骑行观测、养护复核、Agent 和报告。
+
+旧版 `workflow.py` 的完整抽帧流程依赖 Linux 的 `renameat2` 和支持 `fd` 协议的 FFmpeg、ffprobe。没有这些依赖时，其他分析仍可使用。可以把已有命令行报告保存至本人控制的私有目录，再在页面中导入。
 
 ```sh
 python workflow.py --demo > "$REPORT"
@@ -73,11 +75,12 @@ python workflow.py --demo > "$REPORT"
 在已激活的 Python 环境中运行下列检查。浏览器验收脚本会自行创建临时演示和本机随机端口，退出时关闭。
 
 ```sh
-python -m pytest -q tests/test_workbench.py agent/tests
+python -m pytest -q tests/test_video.py tests/test_workbench.py agent/tests
 python -m pip install playwright
 python -m playwright install chromium webkit
 python -m workbench.check_browser --browser chromium --widths 1440 1280 390 320
 python -m workbench.check_browser --browser webkit --widths 1440 390 360
+python -m workbench.check_video --browser chromium --widths 1440 390 320
 ```
 
 已安装 Google Chrome 时也可传 `--browser chrome`。浏览器验收包含情景切换、定位、统计、重算、巡检结果与失败处理、JSON 下载、打印内容、Agent 问答及刷新后返回。演示仅验证软件行为。

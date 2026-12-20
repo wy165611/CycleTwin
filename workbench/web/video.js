@@ -1,0 +1,350 @@
+import {esc, icon, num, pct, title, link, note, empty, readPref} from './ui.js';
+import {roadPanel, sectionTable} from './road.js';
+import {cyclingPanel} from './analysis.js';
+
+export const terminal = job => ['complete', 'failed', 'cancelled'].includes(job.stage);
+export const modes = {example: '合成联调', yolo: '本机 YOLO', remote: '远程 YOLO', preview: '仅抽帧'};
+export const reviews = {pending: '待复核', confirmed: '已确认', dismissed: '已排除'};
+export const jobName = job => {
+  const name = readPref('filename-' + job.id);
+  return `${name || modes[job.mode]} · ${job.id.slice(-6).toUpperCase()}`;
+};
+const stages = {
+  queued: '排队中', load_model: '加载模型', probe: '解析视频', detect: '抽帧与识别',
+  sample: '抽取巡检帧', aggregate: '合并候选', complete: '已完成', cancelled: '已取消', failed: '失败',
+};
+const errors = new Map(Object.entries({
+  invalid_video: '无法解码视频。请选择完整的 MP4 文件，建议使用 H.264 或 H.265 编码。',
+  incomplete_video: '视频不完整，未发布部分结果。请检查原文件。',
+  resolution: '画面尺寸超限，请缩小到 4096 × 2304 像素以内。',
+  too_long: '视频超过处理上限。请分成 30 分钟以内的片段。',
+  too_many_results: '候选或预览帧过多。请缩短视频，或调整模型置信度阈值。',
+  invalid_config: '模型配置有误。请检查权重路径、推理设备或远程地址，只启用一种方式。',
+  missing_decoder: '缺少视频解码依赖。请安装 workbench/requirements-video.txt 并重启。',
+  missing_yolo: '未安装 YOLO。请安装 workbench/requirements-yolo.txt 并重启。',
+  wrong_task: '只支持 YOLO 检测和分割权重。请更换模型后重启。',
+  model_failed: '权重加载失败。请核对模型版本、文件和推理环境。',
+  inference_failed: '模型执行失败。请检查设备、可用显存与权重类型。',
+  invalid_output: '识别结果不符合接口要求，请检查类别、框和轮廓坐标。',
+  model_changed: '推理服务在任务中更换了模型或参数。请核对配置后重新上传。',
+  remote_failed: '远程识别失败。请检查推理服务、连接和凭据后重试。',
+  model_mismatch: '推理方式已变更，请刷新页面并确认发送目标。',
+  busy: '已有视频正在处理，请在该任务完成后再试。',
+  job_limit: '临时任务已满，请导出所需报告后移除旧任务。',
+  file_size: '请选择大于 0 且不超过 4 GiB 的 MP4 文件。',
+  unknown_job: '任务已移除或服务已重启，请刷新后重新选择。',
+  invalid_projection: '标定无效。请按顺序选择四个不同的角点，形成凸四边形，并检查尺度和误差界。',
+  cancelled: '已取消本次任务。',
+}));
+export const errorText = code => errors.get(code) || '任务未完成。请检查视频与工作台服务，重新尝试。';
+const jobState = job => `<span class="state ${job.stage === 'complete' ? 'passed' : job.stage === 'failed' ? 'failed' : 'pending'}">${stages[job.stage]}</span>`;
+export const stamp = t => {
+  const ticks = Math.round(t * 100);
+  return `${String(Math.floor(ticks / 6000)).padStart(2,'0')}:${num(ticks % 6000 / 100).padStart(5,'0')}`;
+};
+const selected = (current, expected) => current === expected ? ' selected' : '';
+const short = code => esc(code.slice(0, 12));
+const active = video => video.candidates.filter(t => t.review !== 'dismissed');
+
+export function progressPanel(job, upload) {
+  const sending = Boolean(upload);
+  const generating = sending && !upload.xhr;
+  const value = generating ? null : sending ? upload.percent : job.duration_s ? Math.min(99, Math.floor(100 * (job.elapsed_s || 0) / job.duration_s)) : null;
+  return `<section id="video-progress" class="panel content-panel">
+    ${title(generating ? '生成合成视频' : sending ? '正在上传视频' : stages[job.stage],
+      generating ? '' : `<button id="cancel-video" class="text-button">取消任务</button>`)}
+    <progress max="100" ${value == null ? '' : `value="${value}"`} aria-label="视频处理进度"></progress>
+    <p class="muted" role="status">${generating ? '正在创建测试画面…' : sending ? `已上传 ${num(upload.percent,0)}%` :
+      `${esc(jobName(job))}　已抽取 ${job.sampled} 帧${job.mode !== 'preview' ? ' · 检测 ' + job.detections + ' 次' : ''}`}</p>
+  </section>`;
+}
+
+function configPanel(cfg, rate) {
+  const name = modes[cfg.mode] || '暂不可用';
+  const info = {
+    preview: cfg.example ? '演示模式不加载权重。上传仅抽帧，试跑合成视频可体验识别联动。' : '尚未接入病害模型。上传后可以按时间查看抽样帧。',
+    yolo: `置信度阈值 ${pct(cfg.confidence)}。首次识别时加载权重。`,
+    remote: '由已配置的独立服务处理抽样帧。',
+  };
+  return `<aside class="video-settings">
+    <div class="setting-head"><h3>病害模型</h3><span class="tag ${cfg.mode === 'preview' ? '' : 'neutral'}">${name}</span></div>
+    <p class="muted">${info[cfg.mode] || errorText(cfg.mode)}</p>
+    ${cfg.mode === 'remote' ? `<label class="remote-consent"><input id="consent" type="checkbox">允许将抽样帧发送至 ${esc(cfg.target)}</label>` : ''}
+    <label class="setting-head" for="sample-rate">抽帧频率
+      <select id="sample-rate" class="video-select"><option value="1"${selected(rate,1)}>每秒 1 帧</option>
+      <option value="2"${selected(rate,2)}>每秒 2 帧</option></select>
+    </label>
+    <details><summary>如何接入 best.pt</summary>
+      <p>在工作台所在机器设置 CT_VIDEO_WEIGHTS 为可信权重的绝对路径，安装 YOLO 依赖后以本地资料模式启动。</p>
+      <p>分开部署时，在推理机器加载权重，工作台只配置 CT_VIDEO_ENDPOINT 和 CT_VIDEO_TOKEN。接入步骤见项目的“视频巡检”说明。</p>
+    </details>
+  </aside>`;
+}
+
+export function uploadPanel(cfg, draft) {
+  const file = draft.file;
+  const valid = ['preview','yolo','remote'].includes(cfg.mode);
+  return `<section class="panel video-upload" id="video-upload">
+    <div class="content-panel">
+      ${title('新建视频巡检', cfg.example ? `<button id="try-example" class="text-button">${icon('run',16)}试跑合成视频</button>` : '')}
+      <button id="pick-video" type="button" class="drop-target" ${valid ? '' : 'disabled'}>
+        ${icon(file ? 'inspection' : 'export',28)}
+        <strong>${file ? esc(file.name) : '选择或拖入巡检视频'}</strong>
+        <span>${file ? `${num(file.size / 1048576, 1)} MiB · 点击更换` : 'MP4 · 不超过 4 GiB 和 30 分钟'}</span>
+      </button>
+      <input type="file" id="video-file" accept=".mp4,video/mp4" hidden>
+      <div class="form-actions">
+        <span class="muted">原视频处理后删除，预览帧保留至服务关闭。</span>
+        <button id="start-video" class="primary" ${file && valid && cfg.mode !== 'remote' ? '' : 'disabled'}>
+          ${icon('run',16)}${cfg.mode === 'preview' ? '上传并抽帧' : '上传并识别'}</button>
+      </div>
+      <p id="video-error" class="warning-text" role="alert">${esc(draft.error)}</p>
+    </div>
+    ${configPanel(cfg, draft.rate)}
+  </section>`;
+}
+
+export function historyPanel(cfg, current) {
+  const jobs = cfg.jobs.filter(terminal);
+  if (!jobs.length) return '';
+  return `<section class="panel content-panel job-history">
+    ${title('本次会话', `<span class="muted">${jobs.length} / ${cfg.max_jobs} 个视频任务</span>`)}
+    ${jobs.map(j => `<div class="job-row">
+      <div><h3>${esc(jobName(j))} ${jobState(j)}</h3>
+      <p class="muted">${j.stage === 'failed' ? errorText(j.error) : j.stage === 'cancelled' ? '未保留结果' :
+        `${j.width} × ${j.height} · ${j.sampled} 帧${j.mode === 'preview' ? '' : ' · ' + j.count + ' 条原始候选'}`}</p></div>
+      <div class="toolbar">
+        ${j.id === current ? '<span class="muted">当前任务</span>' :
+          j.stage === 'complete' ? `<button class="text-button" data-open-job="${j.id}" aria-label="查看任务 ${j.id.slice(-6)} 的结果">查看结果</button>` : ''}
+        <button class="text-button remove-job" data-remove-job="${j.id}" aria-label="移除任务 ${j.id.slice(-6)}">移除</button>
+      </div></div>`).join('')}
+  </section>`;
+}
+
+function overlay(video, frame, points) {
+  const excluded = new Set(video.candidates.filter(t => t.review === 'dismissed').map(t => t.id));
+  const factor = video.width / (matchMedia('(max-width: 550px)').matches ? 520 : 800);
+  const hits = frame.detections.map(d => {
+    const [x, y, r, b] = d.box;
+    const color = excluded.has(d.id) ? '#bac6d8' : '#ffac54';
+    const top = Math.max(0, y-24*factor);
+    const left = Math.max(0, Math.min(x, video.width-73*factor));
+    return `<g stroke="${color}" stroke-width="${factor*2.5}" fill="none">
+      ${d.contour ? `<polygon points="${d.contour.join(' ')}" fill="${color}" fill-opacity=".25"/>` :
+        `<rect x="${x}" y="${y}" width="${r-x}" height="${b-y}"/>`}
+      <g transform="translate(${left} ${top}) scale(${factor})" stroke="none">
+        <rect width="73" height="24" rx="3" fill="${color}"/>
+        <text x="6" y="17" font-size="16" font-weight="650" fill="#16243d">${d.id}</text>
+      </g></g>`;
+  }).join('');
+  const markers = points?.length ? `<polyline points="${points.join(' ')} ${points.length === 4 ? points[0] : ''}" stroke="#92ffde" fill="none" stroke-width="${factor*2}"/>
+    ${points.map(([x,y],i)=>`<g transform="translate(${x} ${y}) scale(${factor})">
+      <circle r="12" stroke="#122960" stroke-width="2" fill="#92ffde"/><text y="5" text-anchor="middle" fill="#122960" font-size="15">${i+1}</text></g>`).join('')}` : '';
+  return `<svg id="frame-overlay" viewBox="0 0 ${video.width} ${video.height}" role="img" aria-label="${frame.detections.length} 个检测标记">
+    <image href="/api/video/frame/${video.id}/${video.frames.indexOf(frame)}.jpg" width="${video.width}" height="${video.height}" preserveAspectRatio="none"/>
+    ${hits}${markers}</svg>`;
+}
+
+function timeline(video, index) {
+  const n = video.frames.length;
+  // Group long timelines visually. The input below still selects every sample.
+  const bins = Math.min(n, 150);
+  const bin = i => Math.floor(i * bins / n);
+  const counts = Array(bins).fill(0);
+  video.frames.forEach((f,i) => { counts[bin(i)] = Math.max(counts[bin(i)], f.detections.length); });
+  const max = Math.max(1, ...counts);
+  const bars = counts.map((count,i) => {
+    const h = 3 + 21 * count / max;
+    return `<rect x="${i+.07}" y="${24-h}" width=".86" height="${h}" fill="${i === bin(index) ? '#2452cc' : count ? '#e78a48' : '#ccd5e3'}"/>`;
+  }).join('');
+  return `<div class="frame-timeline">
+    <button class="icon-button" data-move="-1" aria-label="上一抽样帧" ${index === 0 ? 'disabled' : ''}>${icon('left')}</button>
+    <div class="timeline-center">
+      <svg aria-hidden="true" viewBox="0 0 ${bins} 24" preserveAspectRatio="none">${bars}</svg>
+      <input id="frame-index" type="range" min="0" max="${n-1}" step="1" value="${index}"
+        aria-label="选择抽样帧" aria-valuetext="${stamp(video.frames[index].time_s)}" ${n === 1 ? 'disabled' : ''}>
+    </div>
+    <button class="icon-button" data-move="1" aria-label="下一抽样帧" ${index === n-1 ? 'disabled' : ''}>${icon('right')}</button>
+  </div>`;
+}
+
+function hitList(v, frame) {
+  const summary = v.mode === 'preview' ? '尚未运行模型' : '当前帧 · ' + frame.detections.length + ' 次检测';
+  return `<aside class="video-settings frame-inspector">
+    ${title(summary)}
+    ${frame.detections.length ? `<div class="hit-list">${frame.detections.map(d => {
+      const item = v.candidates.find(t => t.id === d.id);
+      return `<div><h3>${d.id}　${esc(d.label)}</h3>
+        <p class="muted">${d.contour ? '分割轮廓' : '检测框'} · ${v.mode === 'example' ? '测试标记' : pct(d.confidence)} · ${reviews[item.review]}</p>
+        <p class="muted">位置 (${num(d.box[0],0)}, ${num(d.box[1],0)}) – (${num(d.box[2],0)}, ${num(d.box[3],0)}) px</p></div>`;
+    }).join('')}</div>` :
+      `<p class="muted">${v.mode === 'preview' ? '本次仅解码预览。接入模型后，请重新上传视频识别。' : '此帧未检出候选。可以移动下方时间轴检查其他画面。'}</p>`}
+    <dl class="pair-list">
+      <div><dt>已抽帧</dt><dd>${v.sampled} 帧</dd></div>
+      <div><dt>累计检测</dt><dd>${v.mode === 'preview' ? '未运行' : v.detections + ' 次'}</dd></div>
+      <div><dt>保留候选</dt><dd>${v.mode === 'preview' ? '—' : active(v).length + ' 条'}</dd></div>
+    </dl>
+    ${v.candidates.length ? link('distress','去病害档案复核') : ''}
+  </aside>`;
+}
+
+export function viewer(v, index, calibrating = null) {
+  const frame = v.frames[index];
+  return `<section class="panel video-viewer" id="video-viewer">
+    <div class="frame-side">
+      <div class="road-heading"><div>
+        <h2>巡检影像 · ${stamp(frame.time_s)}</h2>
+        <p class="muted">${v.width} × ${v.height} px · 原视频第 ${frame.index + 1} 帧</p>
+      </div><span class="tag neutral">${index+1} / ${v.sampled} 帧</span></div>
+      <div class="frame-stage ${calibrating ? 'mapping' : ''}">${overlay(v, frame, calibrating?.points)}</div>
+      ${timeline(v, index)}
+    </div>
+    ${calibrating ? calibrationForm(calibrating) : hitList(v, frame)}
+  </section>`;
+}
+
+function calibrationForm(draft) {
+  const labels = ['起点内侧', '终点内侧', '终点路缘', '起点路缘'];
+  return `<form class="video-settings calibration" id="calibration-form">
+    ${title('单帧平面标定', '<button type="button" class="text-button" id="cancel-map">取消</button>')}
+    <p class="muted">按顺序点击已知矩形的四角，也可输入像素坐标。换帧会清空未提交的点。</p>
+    ${labels.map((label,i) => `<div class="point-fields"><span>${i+1} · ${label}</span>
+      ${['x','y'].map((axis,k) => `<input aria-label="${label} ${axis}" type="number" required min="0" step="any" placeholder="${axis}"
+        name="${axis}${i}" value="${draft.points[i]?.[k] ?? ''}">`).join('')}</div>`).join('')}
+    <div class="toolbar"><button id="reset-points" class="text-button" type="button">重选角点</button></div>
+    ${[['length_m','实测长度 (m)'],['width_m','实测宽度 (m)'],['error_m','误差界 (m)'],['reference','标定编号']].map(([key,label]) =>
+      `<label class="setting-head">${label}<input name="${key}" required ${key === 'reference' ? 'type="text" maxlength="64" pattern="\\S+"' : 'type="number" min="0.000001" step="any"'} value="${esc(draft[key])}"></label>`).join('')}
+    <button class="primary" type="submit">计算本帧断面</button>
+    <p class="warning-text" role="alert" id="map-error"></p>
+  </form>`;
+}
+
+export function videoHeading(video, inspection) {
+  const model = video.model;
+  const description = video.mode === 'example' ? '色块模拟识别，仅用于联调。' :
+    video.mode === 'preview' ? '未运行检测模型。' :
+      `${model.task === 'segment' ? '实例分割' : '目标检测'} · 置信度阈值 ${pct(model.confidence)} · 模型 ${short(model.sha256)}`;
+  return `<section class="panel content-panel video-summary">
+    <div class="panel-heading"><h2>${esc(jobName(video))}</h2>${inspection ?
+      '<button type="button" id="new-video" class="secondary">新建巡检</button>' : link('inspection','查看任务')}</div>
+    <p class="muted">${num(video.duration_s)} s · ${video.sample_rate} FPS 抽帧 · ${description}</p>
+    ${inspection ? `<ol class="stage-list">${[
+      ['视频解码', video.decoded + ' 帧'], ['巡检抽帧', video.sampled + ' 帧'],
+      ['模型识别', video.mode === 'preview' ? null : video.detections + ' 次'],
+      ['相邻帧合并', video.mode === 'preview' ? null : video.count + ' 条候选'],
+    ].map(([label,value]) => `<li>${icon(value ? 'check' : 'info',16)}<span>${label}　${value || '未运行'}</span></li>`).join('')}</ol>
+    <details><summary>查看数据来源</summary><p>视频 SHA-256</p><code>${esc(video.sha256)}</code>
+    ${model ? `<p>模型 SHA-256 · 推理尺寸 ${model.image_size} px</p><code>${esc(model.sha256)}</code>` : ''}</details>` : ''}
+  </section>`;
+}
+
+function reviewControls(t) {
+  return `<div class="toolbar review-controls" aria-label="${t.id} 人工复核">
+    ${Object.entries(reviews).map(([value, text]) => `<button type="button" data-candidate="${t.id}" data-review="${value}"
+      aria-pressed="${t.review === value}">${text}</button>`).join('')}
+  </div>`;
+}
+
+function archive(v, page, query) {
+  if (v.mode === 'preview') return `<section class="panel">${empty('未运行病害模型','本次仅抽取视频帧。接入权重后重新上传，即可生成病害候选。',link('inspection','返回巡检'))}</section>`;
+  const matched = v.candidates.filter(t => (t.id+' '+t.label+' '+reviews[t.review]).toLowerCase().includes(query.trim().toLowerCase()));
+  const pages = Math.ceil(matched.length / 30);
+  page = Math.min(page, Math.max(0, pages-1));
+  return `<section class="panel content-panel">
+    ${title('视频病害候选', `<span class="muted">${active(v).length} 条保留 · ${v.candidates.filter(t => t.review === 'confirmed').length} 条确认</span>`)}
+    ${note('仅合并相邻抽样帧内同类且框重叠率达到 35% 的检测。候选可能重复或漏检。排除后，断面情景和 Agent 摘要会同步更新。')}
+    <label class="search">${icon('search',17)}<input type="search" id="filter-candidates" autocomplete="off"
+      placeholder="按编号、类别或复核状态查找" aria-label="查找视频候选" value="${esc(query)}"></label>
+    ${matched.slice(page*30, page*30+30).map(t => {
+      const first = v.frames[t.first], last = v.frames[t.last], best = v.frames[t.best];
+      const hit = best.detections.find(d => d.id === t.id);
+      return `<article class="record video-record" id="record-${t.id}">
+        <header><div><h3>${t.id}　${esc(t.label)}</h3>
+        <p class="muted">${stamp(first.time_s)} – ${stamp(last.time_s)} · ${t.last-t.first+1} 帧</p></div>
+        ${reviewControls(t)}</header>
+        <dl class="facts"><div><dt>最高置信度</dt><dd>${v.mode === 'example' ? '模拟标记' : pct(t.confidence)}</dd></div>
+          <div><dt>图像记录</dt><dd>${hit.contour ? '分割轮廓' : '检测框'} · C 级</dd></div>
+          <div><dt>框宽 × 高 (px)</dt><dd>${num(hit.box[2]-hit.box[0],1)} × ${num(hit.box[3]-hit.box[1],1)}</dd></div>
+          <div><dt>证据帧</dt><dd><button class="text-button" data-frame="${t.best}">${icon('locate',16)}${stamp(best.time_s)} 查看</button></dd></div></dl>
+      </article>`;
+    }).join('')}
+    ${!matched.length ? `<p class="muted">${v.candidates.length ? '无匹配候选，请更换关键词。' : '抽样帧中没有检出候选，不能据此确定路面没有病害。'}</p>` : ''}
+    ${pages > 1 ? `<div class="form-actions"><button class="secondary" data-page="${page-1}" ${page === 0 ? 'disabled' : ''}>上一页</button>
+      <span>${page+1} / ${pages}</span><button class="secondary" data-page="${page+1}" ${page+1 >= pages ? 'disabled' : ''}>下一页</button></div>` : ''}
+  </section>`;
+}
+
+function widthContext(v, g, detail) {
+  if (!v.candidates.length) {
+    return `<section class="panel content-panel">
+      ${title('暂无断面依据')}
+      <p class="muted">${v.mode === 'preview' ? '仅抽帧任务没有病害坐标。接入模型后，请重新上传视频。' : '抽样帧未检出候选，无法据此确定净宽。'}</p>
+      ${link('inspection','返回视频巡检')}
+    </section>`;
+  }
+  const c = v.calibration;
+  const info = c ? `仅用于 ${stamp(v.frames[c.frame].time_s)} 的单帧平面情景。标定 ${esc(c.reference)}，误差界 ${num(c.error_m,3)} m。` :
+    '像素坐标无法直接换算成米。请选择显示完整已知矩形的画面，为该帧标注路面四角。';
+  return `<section class="panel content-panel">
+    ${title(c ? '单帧净宽情景' : '断面净宽待标定', detail ? '' : link('sections','查看断面'))}
+    <p class="muted">${info}</p>
+    ${g.status === 'no_projected_candidates' ? '<p class="warning-text">所选范围内没有保留候选，暂不计算净宽。</p>' : ''}
+    ${g.status === 'too_large' ? '<p class="warning-text">轮廓超出交互计算量，请选择候选较少的画面。</p>' : ''}
+    ${g.status === 'ok' ? note(`按本帧保留的检测估算，含 ${g.proxies} 个矩形包络。轮廓和包络不代表实际不可通行范围，不能推算深度。`) : ''}
+    ${detail && v.mode !== 'preview' ? `<div class="toolbar">
+      <button class="secondary" id="start-map">${icon('locate',16)}${c ? '重新标定' : '选择标定帧'}</button>
+      ${c ? `<button class="text-button" data-frame="${c.frame}">查看对应画面</button>
+        <button class="text-button" id="clear-map">清除标定</button>` : ''}</div>` : ''}
+  </section>`;
+}
+
+function observations(v, status) {
+  return `<section class="panel content-panel">
+    ${title('关联骑行观测', link('inspection','核对巡检帧'))}
+    <p class="muted">仅关联同一路段、同一时段的匿名观测。病害检测和低频抽帧无法推算骑行速度或避让行为。</p>
+    ${!status.demo && status.datasets.length ? `<label>授权数据集　
+      <select id="link-observations" class="video-select"><option value="">未关联</option>
+        ${status.datasets.map(id => `<option value="${esc(id)}"${selected(v.linked, id)}>${esc(id)}</option>`).join('')}</select></label>` :
+      `<p class="muted">${status.demo ? '演示任务不关联骑行样本。' : '尚未配置授权数据集，请检查 CT_DATASETS 和 CT_DATA_ROOT。'}</p>`}
+  </section>`;
+}
+
+function maintenance(v, geometry, stats) {
+  const items = active(v);
+  const confirmed = items.filter(t => t.review === 'confirmed');
+  return `<section class="panel content-panel">
+    ${title('养护复核清单', link('distress','核对候选'))}
+    <p class="muted">本次巡检保留 ${items.length} 条候选，已确认 ${confirmed.length} 条。按出现时间列出，置信度不代表严重程度。</p>
+    ${confirmed.length ? `<div class="table-wrap"><table><thead><tr><th>编号</th><th>类型</th><th>首次出现</th><th>复核依据</th></tr></thead>
+      <tbody>${confirmed.map(t => `<tr><th>${t.id}</th><td>${esc(t.label)}</td><td>${stamp(v.frames[t.first].time_s)}</td>
+        <td><button class="text-button" data-frame="${t.best}">查看画面</button></td></tr>`).join('')}</tbody></table></div>` :
+      '<p>暂无人工确认的候选。</p>'}
+    <dl class="pair-list">
+      <div><dt>断面依据</dt><dd>${geometry.status === 'ok' ? '单帧估算情景' : '尚无可用断面'}</dd></div>
+      <div><dt>骑行观测</dt><dd>${stats.status === 'ok' ? '已关联' : '尚无可用观测'}</dd></div>
+    </dl>
+    ${note('现有养护评分只适用于独立的合成实验。视频任务不生成现场风险等级或施工顺序。')}
+  </section>`;
+}
+
+export function videoPage(state, route, view) {
+  const {video: v, geometry: g, cycling} = state.data;
+  const heading = videoHeading(v, route === 'inspection');
+  if (route === 'inspection') return heading + viewer(v, view.frame) + historyPanel(state.catalog, v.id);
+  if (route === 'distress') return heading + archive(v, view.page, view.query);
+  if (route === 'cycling') return heading + observations(v, state.status) +
+    (v.linked ? cyclingPanel(cycling, false, true) : '');
+  if (route === 'priority') return heading + maintenance(v, g, cycling);
+  if (route === 'sections' && view.mapping) return heading + viewer(v, view.frame, view.mapping);
+  const detail = route === 'sections';
+  const road = g.status === 'ok' ? roadPanel(g, state.index, state.plan, detail) +
+    (detail ? sectionTable(g, state.index) : '') : '';
+  if (detail) return heading + widthContext(v, g, true) + road;
+  const review = `<section class="panel content-panel">
+    ${title('病害候选', v.candidates.length ? link('distress','进入档案') : '')}
+    <p class="muted">${v.mode === 'preview' ? '仅完成视频解码与抽帧。' : `共检测 ${v.detections} 次，按相邻帧合并后保留 ${active(v).length} 条候选。`}</p>
+    <div class="toolbar">${link('cycling', '骑行观测')}${link('priority','养护复核')}</div>
+  </section>`;
+  return heading + (road || viewer(v, view.frame)) + `<div class="split">${widthContext(v,g,false)}${review}</div>` +
+    (v.linked ? cyclingPanel(cycling, false) : '');
+}

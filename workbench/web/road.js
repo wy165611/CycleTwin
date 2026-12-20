@@ -126,7 +126,7 @@ export function roadPanel(g, index, plan, detail = false) {
       <div class="drawing">
         <div id="scene" title="点击路面，定位最近的计算断面">${scene(g, row, plan)}</div>
         <div class="map-meta"><span class="map-source">${source(info.source)} · 示意图</span>
-          <a href="#/distress" class="map-count"><i class="key occupied"></i>病害 ${g.distresses.length} 处 ${icon('right',14)}</a></div>
+          <a href="#/distress" class="map-count"><i class="key occupied"></i>${g.frame != null ? '投影 ' + g.distresses.length + ' 个' : '病害 ' + g.distresses.length + ' 处'} ${icon('right',14)}</a></div>
       </div>
       <div class="sweep">
         <label for="station">${icon('locate',17)}选择断面</label>
@@ -146,7 +146,7 @@ export function roadPanel(g, index, plan, detail = false) {
 export function sectionTable(g, active) {
   const rows = samples(g);
   return `<section class="panel content-panel">
-    ${title('原始断面清单', `<span class="muted">${g.sections.length} 个断面</span>`)}
+    ${title(g.frame != null ? '单帧情景断面' : '原始断面清单', `<span class="muted">${g.sections.length} 个断面</span>`)}
     <div class="table-wrap"><table><thead><tr><th>纵向位置 s</th><th>自由总宽</th><th>最大连续净宽</th><th>净宽损失率</th><th>定位</th></tr></thead>
     <tbody>${g.sections.map((row, i) => {
       const index = g.sweep.length ? rows.findIndex(x => x.s_m === row.s_m) : i;
@@ -154,13 +154,13 @@ export function sectionTable(g, active) {
         <td>${num(row.total_free_m)} m</td><td>${num(row.max_clear_m)} m</td><td>${pct(row.loss_ratio, 2)}</td>
         <td><button class="text-button" data-station="${index}" aria-label="定位至 ${num(row.s_m)} 米断面">${icon('locate',16)}查看</button></td></tr>`;
     }).join('')}</tbody></table></div>
-    ${note((g.sweep.length ? '滑杆按 0.1 m 重新计算，表格保留示例文件指定的断面。' : '滑杆和表格都按文件中的顺序展示，包括重复断面。') +
+    ${note((g.frame != null ? '在所选帧内独立计算各位置。' : g.sweep.length ? '滑杆按 0.1 m 重新计算，表格保留示例文件指定的断面。' : '滑杆和表格都按文件中的顺序展示，包括重复断面。') +
       '净宽损失率 = 1 − 最大连续净宽 ÷ 路宽。仅描述各断面的几何关系，不能判断纵向可达性。')}
     <details><summary>来源与尺度</summary><dl class="pair-list">
       <div><dt>道路编号</dt><dd>${esc(g.road.id)}</dd></div>
       <div><dt>情景</dt><dd>${esc(g.scenario_id || '未指定')}</dd></div>
       <div><dt>尺度与误差界</dt><dd>${esc(g.road.grade)} 级 · ${num(g.road.error_bound_m, 3)} m</dd></div>
-      <div><dt>文件 SHA-256</dt><dd><code>${esc(g.sha256)}</code></dd></div>
+      <div><dt>${g.frame != null ? '情景' : '文件'} SHA-256</dt><dd><code>${esc(g.sha256)}</code></dd></div>
     </dl></details></section>`;
 }
 

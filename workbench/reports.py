@@ -45,6 +45,10 @@ def _section(request, station):
 def geometry(ctx, dataset, demo):
     raw, digest = ctx.read(dataset, ".road.json")
     request = sections.Request.model_validate(json.loads(raw, object_pairs_hook=sections.unique_keys))
+    return project_geometry(request, digest, demo)
+
+
+def project_geometry(request, digest, demo):
     road, records = request.road, request.distresses
     if demo and any(item.source != "synthetic" for item in (road, *records)):
         raise ValueError("unexpected demo source")

@@ -7,7 +7,7 @@ import os
 from pathlib import Path
 import re
 import stat
-from typing import Annotated, Literal
+from typing import Annotated, Callable, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, TypeAdapter
 
@@ -191,6 +191,7 @@ class Context:
     allowed: tuple[str, ...]
     params: Parameters | None = None
     router: Router | None = None
+    video_lookup: Callable | None = None
 
     def read(self, dataset, suffix):
         DATASET.validate_python(dataset)
@@ -485,6 +486,10 @@ def summarize(name, result):
         if result.data["reason"] in ("body_required", "commentary"):
             message += "未确认匹配的条文正文，条文说明或目录不能代替正文。"
         return message
+    if result.status == "unavailable" and result.data.get("reason") == "preview":
+        return "该视频仅完成抽帧，尚未运行病害模型。"
+    if result.status == "unavailable" and result.data.get("reason") == "unlinked":
+        return "该视频未关联骑行观测，不能根据病害检测推算骑行行为。"
     if result.status != "ok":
         return {"no_evidence": "没有找到足够证据，无法作答。",
                 "unavailable": "缺少授权数据或所需参数。",
@@ -494,6 +499,10 @@ def summarize(name, result):
     if name == "knowledge":
         hit = data["citations"][0]
         return f"原文摘录见《{hit['document']}》第 {hit['page']} 页。请核对适用范围，未经模型验证。"
+    if name == "distress" and data.get("video"):
+        source = "合成联调" if data["source"] == "synthetic" else "视频识别"
+        return (f"{source}保留 {data['count']} 条病害候选，已人工确认 {data['confirmed']} 条。"
+                "按相邻帧合并，可能重复或漏检，不能作为实际病害处数。")
     if name == "distress":
         return f"道路 {data['road']} 的输入含 {data['count']} 条病害记录。仅列前 50 条，未作严重度判定。"
     if name == "cycling":
@@ -623,7 +632,10 @@ def ask(ctx: Context, turn: Turn, history=None, last_tool=None):
             elif key == "draft":
                 result = draft(steps)
             elif key in ("distress", "cycling") and turn.dataset not in ctx.allowed:
-                result = Result(status="unavailable", data={"reason": "select_authorized_dataset"})
+                if ctx.video_lookup is not None:
+                    result = ctx.video_lookup(ctx, key, turn)
+                else:
+                    result = Result(status="unavailable", data={"reason": "select_authorized_dataset"})
             else:
                 result = TOOLS[key](ctx, turn)
             if key == "knowledge" and contextual and result.status != "ok":

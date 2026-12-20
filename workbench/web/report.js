@@ -1,18 +1,23 @@
 import {esc, num, pct, source, empty} from './ui.js';
 import {scene, samples} from './road.js';
+import {modes, reviews, stamp} from './video.js';
 import {candidateName, rankingPanel} from './analysis.js';
 
 export function snapshot(state) {
   const g = state.data?.geometry ?? {status: 'empty'};
+  const v = state.data?.video;
   return {
-    schema_version: '0.1', mode: state.status.demo ? 'synthetic' : 'local',
+    schema_version: v ? '0.2' : '0.1', mode: v ? v.mode : state.status.demo ? 'synthetic' : 'local',
+    ...(v ? {video: v, scope:'sampled_video_candidates',
+      notes: '相邻帧合并，非独立病害处数。断面仅为标定帧估算情景，骑行观测另行关联。'} : {}),
     dataset: state.data?.dataset ?? null,
     geometry: g.status === 'ok' ? {
       status: 'ok', road: g.road, scenario_id: g.scenario_id, sha256: g.sha256,
+      ...(v ? {frame:g.frame, time_s:g.time_s, proxies:g.proxies, distresses:g.distresses} : {}),
       count: g.distresses.length, sections: g.sections, selected: samples(g)[state.index],
     } : g,
     cycling: state.data?.cycling ?? {status: 'empty'},
-    repair_experiment: state.priority, inspection_summary: state.workflow,
+    repair_experiment: v ? null : state.priority, inspection_summary: v ? null : state.workflow,
   };
 }
 
@@ -26,7 +31,7 @@ function geometrySummary(g, report) {
     <div class="print-geometry">
       <div>${image}</div>
       <div><h3>断面 s = ${num(row.s_m)} m</h3>
-        <p>长 ${num(g.road.length_m)} m，宽 ${num(g.road.width_m)} m，病害 ${g.distresses.length} 处</p>
+        <p>长 ${num(g.road.length_m)} m，宽 ${num(g.road.width_m)} m，${report.video ? '投影记录 ' + g.distresses.length + ' 个' : '病害 ' + g.distresses.length + ' 处'}</p>
         <p>最大连续净宽 <strong>${num(row.max_clear_m)} m</strong></p>
         <p>自由总宽 ${num(row.total_free_m)} m，损失率 ${pct(row.loss_ratio,2)}</p>
       </div>
@@ -35,7 +40,7 @@ function geometrySummary(g, report) {
       <tbody>${g.sections.map(r => `<tr><td>${num(r.s_m)} m</td><td>${num(r.total_free_m)} m</td><td>${num(r.max_clear_m)} m</td><td>${pct(r.loss_ratio,2)}</td></tr>`).join('')}</tbody>
     </table>
     <p>列表保留输入断面顺序。净宽损失率按 1 − 最大连续净宽 / 路宽计算，不推断纵向可达性。</p>
-    <p class="digest">道路文件 SHA-256　${esc(g.sha256)}</p>`;
+    <p class="digest">${report.video ? '单帧情景' : '道路文件'} SHA-256　${esc(g.sha256)}</p>`;
 }
 
 function cyclingSummary(c, demo) {
@@ -87,17 +92,35 @@ function inspectionSummary(workflow) {
     </tbody></table>`;
 }
 
+function videoSummary(v) {
+  const real = v.mode !== 'example' && v.mode !== 'preview';
+  const count = v.candidates.filter(t => t.review !== 'dismissed').length;
+  const calibration = v.calibration;
+  return `<h2>视频巡检 · ${modes[v.mode]}</h2>
+    <p>${v.width} × ${v.height} px · ${num(v.duration_s)} s · 每秒 ${v.sample_rate} 帧，共抽样 ${v.sampled} 帧。</p>
+    <p class="digest">视频 SHA-256　${esc(v.sha256)}</p>
+    ${v.model ? `<p class="digest">模型 SHA-256　${esc(v.model.sha256)} · 阈值 ${pct(v.model.confidence)}</p>` : ''}
+    <p>${v.mode === 'preview' ? '未运行模型。' : `检测 ${v.detections} 次，按相邻帧合并后保留 ${count} 条候选，不代表独立病害处数。`}</p>
+    ${v.candidates.length ? `<table><thead><tr><th>编号</th><th>类别</th><th>证据帧</th><th>置信度</th><th>复核</th></tr></thead><tbody>
+      ${v.candidates.slice(0,100).map(t => `<tr><th>${t.id}</th><td>${esc(t.label)}</td><td>${stamp(v.frames[t.best].time_s)}</td>
+        <td>${real ? pct(t.confidence) : '模拟标记'}</td><td>${reviews[t.review]}</td></tr>`).join('')}</tbody></table>` : ''}
+    ${v.candidates.length > 100 ? '<p>打印前 100 条，完整候选见 JSON。</p>' : ''}
+    ${calibration ? `<p>仅标定 ${stamp(v.frames[calibration.frame].time_s)}，编号 ${esc(calibration.reference)}。矩形包络与轮廓只用于单帧情景估算。</p>` : ''}
+    ${v.linked ? `<p>独立骑行观测　${esc(v.linked)}</p>` : ''}`;
+}
+
 export function printable(state) {
   if (!state.status || state.pending) return '<h1>CycleTwin</h1><p>数据尚未就绪，请加载后再打印。</p>';
   const report = snapshot(state);
-  const demo = state.status.demo;
+  const demo = report.video ? report.mode === 'example' : state.status.demo;
   return `<div class="print-header">
       <h1>CycleTwin 研究报告 · ${demo ? '合成演示' : '本地资料'}</h1>
       <span>${esc(new Date().toLocaleDateString('zh-CN'))}</span>
     </div>
     <p>数据集　${esc(report.dataset || '未选择')}${demo ? '　仅用于软件演示，不作为现场研究证据。' : ''}</p>
+    ${report.video ? videoSummary(report.video) : ''}
     ${geometrySummary(state.data?.geometry, report)}
     ${cyclingSummary(report.cycling, demo)}
-    ${prioritySummary(state.priority)}
+    ${prioritySummary(report.repair_experiment)}
     ${inspectionSummary(report.inspection_summary)}`;
 }

@@ -15,9 +15,23 @@ sh run.sh --demo
 
 打开 [本机工作台](http://127.0.0.1:8765/)。演示使用仓库合成数据，无需 GPU、模型密钥或真实资料。切换“中央病害”和“贴路缘病害”，在 3 m 处比较最大连续净宽 0.90 m 和 1.80 m。进入 [Agent](http://127.0.0.1:8765/agent) 后可从左上角返回。
 
-已激活其他 Python 环境时，可安装 `python -m pip install -r agent/requirements.txt`，然后运行 `python -m workbench --demo`。服务仅监听本机回环地址。端口占用时加 `--port 8766`，按 Ctrl+C 退出。
+已激活其他 Python 环境时，可安装 `python -m pip install -r agent/requirements.txt -r workbench/requirements-video.txt`，然后运行 `python -m workbench --demo`。服务仅监听本机回环地址。端口占用时加 `--port 8766`，按 Ctrl+C 退出。
 
 [模块、数据接入、导出与验证说明](docs/workbench/README.md) · [手机界面](docs/workbench/mobile.png) · [独立 Agent 和模型配置](agent/README.md) · [养护排序实验](docs/repair-priority.md)
+
+## 视频上传与病害识别
+
+从 **巡检流程** 选择 MP4。演示模式下点“试跑合成视频”，可以直接查看逐帧标记，复核病害候选，核对断面图、养护清单和 Agent 的联动。无模型时上传自己的视频只会抽帧。
+
+训练完成后，可在工作台加载可信的 Ultralytics YOLO 检测或分割权重。下例使用上面的共享环境，在本地资料模式启动。
+
+```sh
+export CT_VENV="${CT_VENV:-$HOME/.local/share/cycletwin-agent/venv}"
+"$CT_VENV/bin/python" -m pip install -r workbench/requirements-yolo.txt
+CT_VIDEO_WEIGHTS='/absolute/path/to/best.pt' sh run.sh
+```
+
+也可把推理服务独立放在 DSW。详见[两种部署方式、标定和导出说明](docs/workbench/video.md)。像素检测不会自动变成米制宽度。净宽需单帧平面标定，骑行统计要关联独立观测。关闭服务前请导出需要保留的结果。
 
 ## P0 本地工作流
 

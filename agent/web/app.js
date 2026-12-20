@@ -1048,7 +1048,8 @@ function renderCitationBlock(parent, ref, queryText = '') {
 function renderDistressCard(parent, data, showSyntheticTag) {
   const card = add(parent, 'div', undefined, 'records-card');
   const head = add(card, 'div', undefined, 'records-head');
-  add(head, 'span', translateRoad(data.road) + '（' + (data.road || '—') + '）· 共 ' + (data.count ?? 0) + ' 条记录');
+  add(head, 'span', data.video ? '视频候选 · ' + data.road.slice(-6).toUpperCase() + ' · ' + data.count + ' 条' :
+    translateRoad(data.road) + '（' + (data.road || '—') + '）· 共 ' + (data.count ?? 0) + ' 条记录');
   const rightMeta = add(head, 'div', undefined, 'card-badges');
   add(rightMeta, 'span', '系统未判定严重度', 'records-note');
   if (showSyntheticTag && data.source === 'synthetic') {
@@ -1089,6 +1090,11 @@ function renderDistressCard(parent, data, showSyntheticTag) {
       ['grade (原始记录等级)', rec.grade || '—'],
       ['source', rec.source || '—'],
       ['road', data.road || '—'],
+      ...(data.video ? [
+        ['证据时间', rec.time_s + ' s'],
+        ['模型置信度', rec.confidence == null ? '测试标记' : (100 * rec.confidence).toFixed(1) + '%'],
+        ['人工复核', {confirmed: '已确认', pending: '待复核'}[rec.review]],
+      ] : []),
     ];
     for (const [k, v] of fields) {
       const box = add(grid, 'div');
@@ -2525,6 +2531,20 @@ async function init() {
     for (const id of data.datasets) add($('dataset'), 'option', id).value = id;
     if (isDemo) $('dataset').value = 'demo';
     if (selection && data.datasets.includes(selection)) $('dataset').value = selection;
+    if (location.pathname === '/agent' && selection?.startsWith('video-') && !data.datasets.includes(selection)) {
+      // The browser carries only an opaque selection. No footage enters the chat.
+      $('dataset').value = '';
+      try {
+        const jobs = await fetch('/api/video/list', {method:'POST',
+          headers:{'Content-Type':'application/json'}, body:'{}'}).then(res => res.json());
+        const video = jobs.jobs.find(j => j.id === selection && j.stage === 'complete');
+        if (video) {
+          const label = {preview:'仅抽帧', example:'合成联调', remote:'远程 YOLO', yolo:'本机 YOLO'}[video.mode];
+          add($('dataset'), 'option', label + ' · ' + selection.slice(-6).toUpperCase()).value = selection;
+          $('dataset').value = selection;
+        }
+      } catch { /* Keep an expired task unselected instead of using example records. */ }
+    }
     syncDatasetIndicators();
 
     const notices = [];

@@ -61,8 +61,8 @@ export function inspectionPanel(report, demo) {
   const rows = report?.rows ?? [...steps.entries()].filter(([key]) => key !== 'setup')
     .map(([, [name, detail]]) => ({name, status: 'pending', detail}));
   return `<section class="panel content-panel inspection">
-    ${title('巡检流程', report ? `<span class="tag ${report.mode === 'operator' ? 'neutral' : ''}">${report.imported ? '已导入 · ' : ''}${report.mode === 'synthetic' ? '合成演示' : '操作员报告'}</span>` : '')}
-    <p class="muted">导入 workflow.py 生成的 JSON 报告。文件仅在当前浏览器解析，无需上传视频或提供本地路径。</p>
+    ${title('独立巡检报告', report ? `<span class="tag ${report.mode === 'operator' ? 'neutral' : ''}">${report.imported ? '已导入 · ' : ''}${report.mode === 'synthetic' ? '合成演示' : '操作员报告'}</span>` : '')}
+    <p class="muted">导入 workflow.py 生成的 JSON 报告。此处只检查资料和流程状态，与上方视频任务分开。</p>
     <div class="toolbar">
       ${demo ? `<button id="run-demo" type="button" class="primary">${icon('run',16)}运行合成巡检</button>` : ''}
       <button id="import" type="button" class="secondary">${icon('export',16)}导入巡检报告</button>

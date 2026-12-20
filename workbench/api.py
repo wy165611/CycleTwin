@@ -7,6 +7,8 @@ from threading import Lock
 from agent.core import DATASET
 from sections import unique_keys
 from . import reports
+from .video import http as video_http
+from .video.jobs import Jobs
 from .reports import demo_context
 
 WEB = Path(__file__).parent / "web"
@@ -14,9 +16,10 @@ ASSETS = {
     "/": (WEB / "index.html", "text/html"),
     "/agent": (WEB.parents[1] / "agent/web/index.html", "text/html"),
     "/workbench/style.css": (WEB / "style.css", "text/css"),
+    "/workbench/video.css": (WEB / "video.css", "text/css"),
     "/favicon.ico": (WEB / "mark.svg", "image/svg+xml"),
     **{f"/workbench/{file}.js": (WEB / f"{file}.js", "text/javascript")
-       for file in ("app", "ui", "road", "analysis", "inspection", "report")},
+       for file in ("app", "ui", "road", "analysis", "inspection", "report", "video", "video-controller")},
 }
 ACTIONS = ("/api/overview", "/api/priority", "/api/inspection")
 
@@ -26,9 +29,15 @@ class Server(ThreadingHTTPServer):
     # immediately, and wait for workers to exit before closing the local library.
     daemon_threads = False
 
-    def __init__(self, *args, **kwargs):
+    def __init__(self, *args, demo=False, **kwargs):
         self.analysis_lock = Lock()
         super().__init__(*args, **kwargs)
+        self.videos = Jobs(demo)
+
+    def server_close(self):
+        super().server_close()
+        if hasattr(self, "videos"):
+            self.videos.close()
 
 
 def handle_post(handler, ctx, demo):

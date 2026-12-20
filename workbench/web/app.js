@@ -2,6 +2,8 @@ import {$, esc, icon, num, empty, request, readPref, savePref} from './ui.js';
 import {samples, initialIndex, scene, readout, roadPanel, sectionTable, records} from './road.js';
 import {cyclingPanel, rankingPanel, weightEditor, contributions} from './analysis.js';
 import {snapshot, printable} from './report.js';
+import {videoController, videoRequest} from './video-controller.js';
+import {modes, jobName} from './video.js';
 import {inspectionPanel, projectWorkflow} from './inspection.js';
 
 const routes = new Map([
@@ -9,7 +11,7 @@ const routes = new Map([
   ['sections', '断面净宽'], ['cycling', '骑行统计'], ['priority', '养护排序'],
 ]);
 const state = {
-  status: null, data: null, priority: null, workflow: null,
+  status: null, catalog: null, data: null, priority: null, workflow: null,
   index: 0, plan: readPref('view') === 'plan', pending: false, failed: false,
 };
 const content = $('#content');
@@ -18,6 +20,14 @@ const narrow = matchMedia('(max-width: 800px)');
 let sequence = 0;
 let toastTimer;
 const route = () => routes.has(location.hash.slice(2)) ? location.hash.slice(2) : 'overview';
+
+const video = videoController({state, render, load, route, message, showDialog,
+  refreshChoices: () => {
+    if (!state.status || state.pending) return;
+    configureDatasets(state.status, state.data?.dataset);
+    markPage();
+  },
+});
 
 function navigation() {
   const entries = ids => ids.map(id =>
@@ -37,12 +47,13 @@ function markPage() {
     if (a.hash === '#/' + id) a.setAttribute('aria-current', 'page');
     else a.removeAttribute('aria-current');
   });
-  const datasetPage = !['priority','inspection'].includes(id);
+  const datasetPage = !['priority','inspection'].includes(id) || state.catalog?.jobs.some(j => j.stage === 'complete');
   $('#dataset-label').hidden = !datasetPage;
-  $('#export').disabled = !state.status || state.pending || !(state.data || state.priority || state.workflow);
+  $('#export').disabled = !state.status || state.pending || (id === 'inspection' && video.processing()) ||
+    !(state.data || state.priority || state.workflow);
   $('#content').setAttribute('aria-busy', String(state.pending));
   $('#reload').disabled = state.pending;
-  $('#dataset').disabled = state.pending || !state.status?.datasets.length;
+  $('#dataset').disabled = state.pending || !state.status || ![...$('#dataset').options].some(o => o.value);
 }
 
 function drawer(open = false) {
@@ -74,6 +85,7 @@ function showDialog(heading, html) {
 function help() {
   showDialog('使用说明', `<div class="help">
     <h3>查看研究数据</h3><p>在页头选择情景或授权数据集。沿路段拖动断面滑杆，比较自由总宽与最大连续净宽。点击病害记录可定位最近的计算断面。</p>
+    <h3>视频巡检</h3><p>在巡检流程上传 MP4，接入 YOLO 后可按时间核对识别结果。检测保留像素坐标，四角标定只对选中的单帧有效。切换页头任务可返回其他视频或原数据集。</p>
     <h3>区分三组数据</h3><p>演示的两种病害位置来自道路示例。骑行统计使用同一份独立的匿名样本。养护实验另有两组候选，只用于比较排序。</p>
     <h3>核对来源</h3><p>断面与骑行详情可查看文件摘要。尺度为 B 级时按情景解读。未知的深度和观测不计为零。</p>
     <h3>进入 Agent</h3><p>选择“Agent 研究助手”可查阅授权文献或记录。它会带入当前数据集，但不会自动发送问题。通过左上角返回原模块。</p>
@@ -87,10 +99,15 @@ function configureDatasets(status, current) {
   const select = $('#dataset');
   const choices = options.map(id => new Option(status.demo ? labels.get(id) ?? id : id, id));
   if (!status.demo || !options.length) choices.unshift(new Option(options.length ? '选择数据集' : '无授权数据集', ''));
+  const jobs = state.catalog?.jobs.filter(job => job.stage === 'complete') || [];
+  for (const job of jobs) choices.push(new Option(jobName(job), job.id));
+  const job = jobs.find(j => j.id === current);
+  const expired = current?.startsWith('video-') && !job && !options.includes(current);
+  if (expired && status.demo) choices.unshift(new Option('请重新选择', ''));
   select.replaceChildren(...choices);
-  select.value = options.includes(current) ? current : (status.demo ? options[0] : '');
-  $('#mode').textContent = status.demo ? '合成演示' : '本地资料';
-  $('#mode').classList.toggle('neutral', !status.demo);
+  select.value = options.includes(current) || job ? current : (status.demo && !expired ? options[0] : '');
+  $('#mode').textContent = job ? modes[job.mode] : status.demo ? '合成演示' : '本地资料';
+  $('#mode').classList.toggle('neutral', job ? !['example','preview'].includes(job.mode) : !status.demo);
   $('#mode').hidden = false;
   $('#connection').innerHTML = `<span class="dot"></span><span>本地服务已连接</span>`;
   return select.value;
@@ -113,7 +130,9 @@ async function load(dataset, reload = false) {
   state.data = null;
   render();
   try {
-    const status = !state.status || reload ? await request('/status') : state.status;
+    const [status, catalog] = !state.status || reload
+      ? await Promise.all([request('/status'), videoRequest('list').catch(() => null)])
+      : [state.status, state.catalog];
     if (token !== sequence) return;
     if (previousMode !== status.demo) {
       state.priority = null;
@@ -121,27 +140,33 @@ async function load(dataset, reload = false) {
       if (readPref('mode') !== String(status.demo)) dataset = '';
     }
     state.status = status;
+    state.catalog = catalog;
     const selected = configureDatasets(status, dataset);
+    const isVideo = catalog?.jobs.some(j => j.id === selected);
+    if (dataset?.startsWith('video-') && dataset !== selected) message('视频任务已过期或已移除。');
     savePref('mode', String(status.demo));
     savePref('dataset', selected);
     const [data, priority] = await Promise.all([
+      isVideo ? videoRequest('result', {id:selected}) :
       selected ? request('/api/overview', {dataset: selected}).catch(() => ({
         dataset: selected, geometry: {status: 'error'}, cycling: {status: 'error'},
       })) : null,
-      status.demo && (!state.priority || reload)
+      !isVideo && status.demo && (!state.priority || reload)
         ? request('/api/priority', weightRequest()).catch(() => null)
         : state.priority,
     ]);
     if (token !== sequence) return;
     state.data = data;
-    state.priority = priority;
+    state.priority = isVideo ? null : priority;
+    video.restore();
     const g = data?.geometry;
     if (g?.status === 'ok') {
-      const keep = (!oldDataset || oldDataset === selected || status.demo) &&
+      const keep = (isVideo ? readPref('station-job') === selected :
+        !readPref('station-job') && (!oldDataset || oldDataset === selected || status.demo)) &&
         readPref('station-mode') === String(status.demo);
       const saved = keep ? Number(readPref('station', '-1')) : -1;
       state.index = Number.isInteger(saved) && saved >= 0 && saved < samples(g).length
-        ? saved : initialIndex(g);
+        ? saved : isVideo ? samples(g).reduce((best,row,i,all) => row.max_clear_m < all[best].max_clear_m ? i : best, 0) : initialIndex(g);
       rememberStation();
     }
   } catch {
@@ -161,6 +186,7 @@ async function load(dataset, reload = false) {
 }
 
 function rememberStation() {
+  savePref('station-job', state.data?.video?.id || '');
   savePref('station-mode', String(state.status.demo));
   savePref('station', String(state.index));
 }
@@ -183,10 +209,9 @@ function render() {
   }
   const {geometry: g, cycling} = roadData();
   const demo = state.status.demo;
-  switch (route()) {
-    case 'inspection':
-      content.innerHTML = inspectionPanel(state.workflow, demo);
-      break;
+  if (route() === 'inspection' || state.data?.video) {
+    content.innerHTML = video.panel(route() === 'inspection' ? inspectionPanel(state.workflow, demo) : '');
+  } else switch (route()) {
     case 'distress':
       content.innerHTML = records(g);
       break;
@@ -206,7 +231,7 @@ function render() {
     default:
       if (!state.data) {
         content.innerHTML = `<section class="panel">${empty('选择研究资料', g.status,
-          '<a class="secondary" href="#/inspection">导入巡检报告</a>')}</section>`;
+          '<a class="primary" href="#/inspection">新建视频巡检</a>')}</section>`;
         break;
       }
       content.innerHTML = roadPanel(g, state.index, state.plan) +
@@ -369,7 +394,7 @@ content.addEventListener('click', e => {
 
 function exportReport() {
   const report = snapshot(state);
-  showDialog('导出研究报告', `<p class="muted">导出当前数据集的断面、骑行统计和已完成的分析摘要。巡检报告与养护实验单独列出。</p>
+  showDialog('导出研究报告', `<p class="muted">${report.video ? 'JSON 包含抽样时间、像素坐标、模型摘要与复核状态。打印版仅包含摘要。均不包含视频或原始帧。' : '导出当前数据集的断面、骑行统计和已完成的分析摘要。巡检报告与养护实验单独列出。'}</p>
     <div class="export-actions">
       <button id="json" class="secondary">${icon('file')}下载 JSON</button>
       <button id="print" class="primary">${icon('print')}打印 / 存为 PDF</button>

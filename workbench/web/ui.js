@@ -46,6 +46,9 @@ export const source = value => ({
 })[value] ?? '来源未知';
 
 const reasons = {
+  unlinked: '本任务未关联独立骑行观测。',
+  uncalibrated: '视频未标定，保留像素坐标，不报告米制净宽。',
+  no_projected_candidates: '选定画面内没有可用候选，暂不计算净宽。',
   missing: '授权目录中缺少对应文件。请核对数据集名称和文件后重新加载。',
   invalid: '文件未通过格式、尺度或权限校验。请用对应命令行工具检查输入。',
   too_large: '数据超出交互视图的处理上限。请缩小批次，或用 sections.py 离线计算。',

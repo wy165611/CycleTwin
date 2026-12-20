@@ -1,4 +1,4 @@
-"""Single-user localhost service. No remote index management or file uploads."""
+"""Single-user localhost service. Video ingestion is isolated to the optional workspace."""
 import argparse
 from contextlib import contextmanager
 from dataclasses import replace
@@ -131,7 +131,8 @@ def make_server(ctx, port, is_demo, conversations=None, *, workbench=None):
         def send_body(self, code, data, mime="application/json"):
             body = data if isinstance(data, bytes) else json.dumps(data, allow_nan=False).encode()
             self.send_response(code)
-            self.send_header("Content-Type", mime + "; charset=utf-8")
+            self.send_header("Content-Type", mime if mime == "image/jpeg" else mime + "; charset=utf-8")
+            self.send_header("Cross-Origin-Resource-Policy", "same-origin")
             self.send_header("Cache-Control", "no-store")
             self.send_header("X-Content-Type-Options", "nosniff")
             self.send_header("Content-Security-Policy", "default-src 'self'; frame-ancestors 'none'; object-src 'none'; base-uri 'none'")
@@ -146,6 +147,8 @@ def make_server(ctx, port, is_demo, conversations=None, *, workbench=None):
         def do_GET(self):
             if not self.local():
                 return self.send_body(403, {"error": "local_only"})
+            if workbench and self.path.startswith(workbench.video_http.PREFIX):
+                return workbench.video_http.serve_frame(self)
             if workbench and self.path in workbench.ASSETS:
                 file, mime = workbench.ASSETS[self.path]
                 return self.send_body(200, file.read_bytes(), mime)
@@ -182,8 +185,11 @@ def make_server(ctx, port, is_demo, conversations=None, *, workbench=None):
             return snapshot
 
         def do_POST(self):
-            if (not self.local() or self.headers.get("Origin") != "http://" + self.headers["Host"]
-                    or self.headers.get_content_type() != "application/json"):
+            if not self.local() or self.headers.get("Origin") != "http://" + self.headers["Host"]:
+                return self.send_body(403, {"error": "origin_or_type"})
+            if workbench and self.path.startswith(workbench.video_http.PREFIX):
+                return workbench.video_http.handle(self, ctx)
+            if self.headers.get_content_type() != "application/json":
                 return self.send_body(403, {"error": "origin_or_type"})
             if workbench and self.path in workbench.ACTIONS:
                 return workbench.handle_post(self, ctx, is_demo)
@@ -250,7 +256,8 @@ def make_server(ctx, port, is_demo, conversations=None, *, workbench=None):
                 return self.send_body(409, {"error": "session_limit", "context": context,
                                             "message": "会话轮数或内存已达上限，请点「新会话」开始新对话。"})
             try:
-                result = ask(ctx, turn, history=history, last_tool=last_tool)
+                current = replace(ctx, video_lookup=self.server.videos.agent) if workbench else ctx
+                result = ask(current, turn, history=history, last_tool=last_tool)
                 conversations.append(sid, turn.question, result, turn.dataset)
             except Exception:
                 return self.send_body(500, {"error": "request_failed"})
@@ -258,8 +265,9 @@ def make_server(ctx, port, is_demo, conversations=None, *, workbench=None):
                 budget, len(history) + 1, conversations.max_turns))
             self.send_body(200, result)
 
-    server_class = workbench.Server if workbench else HTTPServer
-    return server_class(("127.0.0.1", port), Handler)
+    if workbench:
+        return workbench.Server(("127.0.0.1", port), Handler, demo=is_demo)
+    return HTTPServer(("127.0.0.1", port), Handler)
 
 
 def main(*, workbench=None):
