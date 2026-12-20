@@ -4,12 +4,12 @@ import re
 
 from sections import unique_keys
 from .detectors import VideoError
-from .jobs import MAX_UPLOAD
+from .jobs import MAX_UPLOAD, SRT_LIMIT
 
 PREFIX = "/api/video/"
 FRAME = re.compile(r"/api/video/frame/(video-[a-f0-9]{24})/([0-9]{1,4})\.jpg")
 ACTIONS = {"list", "example", "upload", "status", "result", "cancel", "delete",
-           "review", "calibrate", "link"}
+           "review", "calibrate", "link", "lane"}
 
 
 def serve_frame(handler):
@@ -23,13 +23,76 @@ def serve_frame(handler):
     return handler.send_body(200, data, "image/jpeg")
 
 
+MULTIPART = "multipart/form-data"
+HEAD_LIMIT = SRT_LIMIT + 16 * 1024
+BOUNDARY = re.compile(r"[0-9A-Za-z'()+_,./:=?-]{1,70}")
+DISPOSITION = re.compile(rb'form-data; name="(srt|video)"(?:; filename="[^"\r\n]*")?')
+
+
+class _Body:
+    """Bytes already read from the request, then the rest of the socket."""
+
+    def __init__(self, head, rfile):
+        self.head, self.rfile = head, rfile
+
+    def read(self, n):
+        if self.head:
+            chunk, self.head = self.head[:n], self.head[n:]
+            return chunk
+        return self.rfile.read(n)
+
+
+def _part(head, position):
+    """Return (body offset, field name) for the part whose headers start at position."""
+    end = head.find(b"\r\n\r\n", position - 2)
+    if end < 0:
+        raise ValueError
+    lines = head[position:end].split(b"\r\n") if end > position else []
+    disposition = [line for line in lines if line.lower().startswith(b"content-disposition:")]
+    if len(disposition) != 1:
+        raise ValueError
+    match = DISPOSITION.fullmatch(disposition[0].split(b":", 1)[1].strip())
+    if match is None:
+        raise ValueError
+    return end + 4, match[1]
+
+
+def _multipart(rfile, headers, size):
+    """Split a multipart/form-data upload into (srt, video_reader, video_size, tail).
+    The body is an srt part followed by a video part. The video runs up to Content-Length
+    minus the closing delimiter, which the caller checks after reading. Bytes after the
+    video are not parsed."""
+    boundary = headers.get_param("boundary")
+    if not isinstance(boundary, str) or not BOUNDARY.fullmatch(boundary):
+        raise ValueError
+    delimiter = b"--" + boundary.encode("ascii")
+    head = rfile.read(min(size, HEAD_LIMIT))
+    if not head.startswith(delimiter + b"\r\n"):
+        raise ValueError
+    body, name = _part(head, len(delimiter) + 2)
+    if name != b"srt":
+        raise ValueError
+    stop = head.find(b"\r\n" + delimiter, body)
+    if stop < 0 or stop - body > SRT_LIMIT:
+        raise ValueError
+    after = stop + 2 + len(delimiter)
+    if head[after:after + 2] != b"\r\n":
+        raise ValueError
+    srt = head[body:stop]
+    body, name = _part(head, after + 2)
+    if name != b"video":
+        raise ValueError
+    tail = b"\r\n" + delimiter + b"--\r\n"
+    return srt, _Body(head[body:], rfile), size - body - len(tail), tail
+
+
 def handle(handler, ctx):
     action = handler.path[len(PREFIX):]
     if action not in ACTIONS:
         return handler.send_body(404, {"error": "not_found"})
     headers = handler.headers
-    expected = "video/mp4" if action == "upload" else "application/json"
-    if (headers.get_content_type() != expected or "Transfer-Encoding" in headers
+    kinds = ("video/mp4", MULTIPART) if action == "upload" else ("application/json",)
+    if (headers.get_content_type() not in kinds or "Transfer-Encoding" in headers
             or "Content-Encoding" in headers or len(headers.get_all("Content-Length", [])) != 1):
         return handler.send_body(403, {"error": "origin_or_type"})
     jobs = handler.server.videos
@@ -39,8 +102,12 @@ def handle(handler, ctx):
             if not 0 < size <= MAX_UPLOAD:
                 raise VideoError("file_size")
             handler.connection.settimeout(60)
-            result = jobs.submit(handler.rfile, size, rate=int(headers.get("X-Sample-Rate", "2")),
-                                 mode=headers.get("X-Video-Mode"), target=headers.get("X-Frame-Target"))
+            srt, source, length, tail = None, handler.rfile, size, b""
+            if headers.get_content_type() == MULTIPART:
+                srt, source, length, tail = _multipart(handler.rfile, headers, size)
+            result = jobs.submit(source, length, rate=int(headers.get("X-Sample-Rate", "2")),
+                                 mode=headers.get("X-Video-Mode"), target=headers.get("X-Frame-Target"),
+                                 srt=srt, tail=tail)
         else:
             if not 0 < size <= 8192:
                 raise ValueError

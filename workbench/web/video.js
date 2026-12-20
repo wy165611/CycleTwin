@@ -32,6 +32,7 @@ const errors = new Map(Object.entries({
   busy: '已有视频正在处理，请在该任务完成后再试。',
   job_limit: '临时任务已满，请导出所需报告后移除旧任务。',
   file_size: '请选择大于 0 且不超过 4 GiB 的 MP4 文件。',
+  invalid_srt: 'SRT 字幕无法读取。请使用不超过 1 MiB 的 UTF-8 文本文件。',
   unknown_job: '任务已移除或服务已重启，请刷新后重新选择。',
   invalid_projection: '标定无效。请按顺序选择四个不同的角点，形成凸四边形，并检查尺度和误差界。',
   cancelled: '已取消本次任务。',
@@ -45,6 +46,140 @@ export const stamp = t => {
 const selected = (current, expected) => current === expected ? ' selected' : '';
 const short = code => esc(code.slice(0, 12));
 const active = video => video.candidates.filter(t => t.review !== 'dismissed');
+
+// Text reaches the DOM only through textContent. The nodes are serialized into the innerHTML
+// render path, which parses the escaped markup back to the same text.
+const dom = (tag, attrs = {}, content = null) => {
+  const node = document.createElement(tag);
+  for (const [name, value] of Object.entries(attrs)) if (value != null) node.setAttribute(name, value);
+  if (Array.isArray(content)) node.append(...content.filter(Boolean));
+  else if (content instanceof Node) node.append(content);
+  else if (content != null) node.textContent = String(content);
+  return node;
+};
+const html = node => node.outerHTML;
+const pair = (label, value) => dom('div', {}, [dom('dt', {}, label), dom('dd', {}, value)]);
+const metres = (value, digits = 2, sign = '') => Number.isFinite(value) ? `${sign}${num(value, digits)} m` : '—';
+const srtStatuses = {
+  not_supplied: '未提供', parsed: '已解析', empty: '无有效字幕块',
+  unsupported_structure: '块结构不受支持', unsupported_timing: '时间行不受支持',
+  invalid_range_or_order: '时间范围或顺序有误',
+};
+const laneStatuses = {ok: '已识别', unavailable: '不可用'};
+const frameWarnings = {
+  dzoom_missing_default_1: 'DZoom 缺失，按 1 计算。',
+  rel_alt_unit_assumed_m: '相对高度未标单位，按米计。',
+};
+const scaleWarnings = {
+  relative_altitude_not_verified_as_ground_height: '相对高度未核实为路面离地高。',
+  nadir_gsd_only_no_depth: '仅为垂直方向 GSD，不含深度。',
+  hfov_nominal_not_calibrated: 'HFOV 为标称值，未经标定。',
+};
+const reasonTexts = {
+  gsd_not_run: '未提供 SRT 字幕，GSD 未运行，不输出米制量测。',
+  gsd_uncalibrated: '没有帧同时具备有效相对高度与 DZoom，无法换算为米。',
+  srt_not_supplied: '未提供 SRT 字幕。',
+  srt_empty: 'SRT 中没有字幕块。',
+  srt_unsupported_structure: 'SRT 块结构不受支持。',
+  srt_unsupported_timing: 'SRT 时间行格式不受支持。',
+  srt_invalid_range_or_order: 'SRT 时间范围或顺序有误。',
+  no_cue_within_tolerance: '最近字幕超出匹配容差。',
+  altitude_unusable: '相对高度不可用。',
+  dzoom_unsupported: 'DZoom 不受支持。',
+  lane_module_missing: '车道模块未部署，车道几何无法计算。',
+  manual_frame_uncalibrated: '所选手动车道帧没有可用换算。',
+  no_projected_candidates: '参考帧内没有可投影到车道上的保留候选。',
+  geometry_invalid: '几何情景未通过校验。',
+  lane_failed: '车道计算失败。',
+};
+const reasonText = code => reasonTexts[code] ?? `原因代码 ${code}`;
+const reasonList = codes => codes?.length
+  ? [dom('ul', {class: 'scale-warnings'}, codes.map(code => dom('li', {}, reasonText(code))))] : [];
+const warningList = (codes, texts) => codes?.length
+  ? [dom('ul', {class: 'scale-warnings'}, codes.map(code => dom('li', {}, texts[code] ?? code)))] : [];
+
+function measureFacts(gsd, id) {
+  const m = gsd?.reference?.detections?.find(d => d.id === id);
+  if (!m) return [pair('单帧量测', gsd?.reference ? '参考帧无此候选' : '未换算为米')];
+  return [
+    pair('单帧面积', `${num(m.area_m2, 3)} m²`),
+    pair('长 × 短', `${num(m.long_m)} × ${num(m.short_m)} m`),
+    pair('长边误差界', metres(m.long_error_bound_m, 3, '±')),
+    pair('量测', m.bbox_proxy ? 'bbox_proxy · 框代理' : '轮廓外接矩形'),
+  ];
+}
+
+function frameScale(row) {
+  return dom('div', {class: 'frame-scale'}, [
+    dom('dl', {class: 'pair-list'}, [
+      pair('相对高度 H', metres(row.altitude_m)),
+      pair('GSD', Number.isFinite(row.gsd_m) ? `${num(row.gsd_m, 4)} m/px` : '—'),
+      pair('换算', row.status === 'ok' ? '已换算' : reasonText(row.reason)),
+    ]),
+    ...warningList(row.warnings, frameWarnings),
+  ]);
+}
+
+function srtRow(valid, srt) {
+  return html(dom('div', {class: 'srt-row'}, [
+    dom('input', {type: 'file', id: 'srt-file', accept: '.srt,text/plain', hidden: ''}),
+    dom('button', {id: 'pick-srt', type: 'button', class: 'secondary', disabled: valid ? null : ''},
+      srt ? srt.name : '选择 SRT 字幕（可选）'),
+    srt ? dom('button', {id: 'clear-srt', type: 'button', class: 'text-button'}, '移除字幕') : null,
+    dom('span', {class: 'muted'}, '用于单帧 GSD 换算；未提供时只输出像素量测。'),
+  ]));
+}
+
+function scalePanel(v, {gsd, lane = {}, scenario = null}) {
+  if (!gsd) return null;
+  const ref = gsd.reference;
+  const frame = ref ? gsd.frames[ref.frame] ?? {} : {};
+  const labels = new Map(v.candidates.map(t => [t.id, t.label]));
+  const counted = gsd.frames.filter(row => row.status === 'ok').length;
+  const ok = scenario !== null && scenario.status !== 'hold';
+  const rows = (ref?.detections ?? []).map(d => dom('tr', {}, [
+    dom('th', {scope: 'row'}, d.id),
+    dom('td', {}, labels.get(d.id) ?? '未知类别'),
+    dom('td', {}, num(d.area_m2, 3)),
+    dom('td', {}, `${num(d.long_m)} × ${num(d.short_m)}`),
+    dom('td', {}, metres(d.long_error_bound_m, 3, '±')),
+    dom('td', {}, d.bbox_proxy ? [dom('span', {class: 'proxy-mark'}, 'bbox_proxy'), ' 框代理'] : '轮廓'),
+  ]));
+  return dom('section', {class: 'panel content-panel scale-panel'}, [
+    dom('div', {class: 'panel-heading'}, [dom('h2', {}, '尺度与车道依据')]),
+    dom('p', {class: 'hint'}, 'GSD 由 SRT 相对高度与 DJI Flip 标称 HFOV 估算。相对高度不是路面离地高，结果不含深度，也未验证实际精度。'),
+    dom('dl', {class: 'pair-list scale-pairs'}, [
+      pair('机型与视场', `DJI Flip · HFOV ${num(gsd.hfov_deg, 2)}°（标称）`),
+      pair('画面与裁切', `${v.width} × ${v.height} px · 16:9 裁切未核对`),
+      pair('相对高度误差', `${metres(gsd.altitude_error_m, 2, '±')} · ${gsd.altitude_error_status === 'supplied' ? '已提供实测值' : (gsd.altitude_error_status ?? '未运行')}`),
+      pair('SRT 字幕', srtStatuses[gsd.srt_status] ?? '未运行'),
+      pair('已换算帧', `${counted} / ${gsd.frames.length} 帧`),
+    ]),
+    ...warningList(gsd.warnings, scaleWarnings),
+    dom('h3', {}, '车道'),
+    dom('dl', {class: 'pair-list scale-pairs'}, [
+      pair('状态', laneStatuses[lane.status] ?? `未通过（${lane.status ?? '未知'}）`),
+      pair('分隔线 d', metres(lane.divider_d_m)),
+      pair('宽度 / 长度', `${metres(lane.width_m)} / ${metres(lane.length_m)}`),
+      pair('误差界', metres(lane.error_m, 2, '±')),
+    ]),
+    ...reasonList(lane.reasons),
+    dom('h3', {}, '几何情景'),
+    dom('dl', {class: 'pair-list scale-pairs'}, [
+      pair('状态', ok ? '已生成' : '待定'),
+      ...(ok ? [pair('病害与路段', `${scenario.distresses?.length ?? 0} 个 · ${metres(scenario.road?.length)} × ${metres(scenario.road?.width)}`)] : []),
+    ]),
+    ...(ok ? [] : reasonList(scenario?.reasons)),
+    dom('h3', {}, '参考帧量测'),
+    ref ? dom('p', {class: 'muted'}, `${stamp(ref.time_s)} · H ${metres(frame.altitude_m)} · GSD ${Number.isFinite(frame.gsd_m) ? `${num(frame.gsd_m, 4)} m/px` : '—'}`) : null,
+    rows.length
+      ? dom('div', {class: 'table-wrap'}, dom('table', {class: 'measure-table'}, [
+        dom('thead', {}, dom('tr', {}, ['编号', '类别', '面积 (m²)', '长 × 短 (m)', '长边误差界', '量测'].map(h => dom('th', {scope: 'col'}, h)))),
+        dom('tbody', {}, rows),
+      ]))
+      : dom('p', {class: 'muted'}, ref ? '参考帧没有保留候选。' : '没有可用的参考帧，不输出米制量测。'),
+  ]);
+}
 
 export function progressPanel(job, upload) {
   const sending = Boolean(upload);
@@ -93,6 +228,7 @@ export function uploadPanel(cfg, draft) {
         <span>${file ? `${num(file.size / 1048576, 1)} MiB · 点击更换` : 'MP4 · 不超过 4 GiB 和 30 分钟'}</span>
       </button>
       <input type="file" id="video-file" accept=".mp4,video/mp4" hidden>
+      ${srtRow(valid, draft.srt)}
       <div class="form-actions">
         <span class="muted">原视频处理后删除，预览帧保留至服务关闭。</span>
         <button id="start-video" class="primary" ${file && valid && cfg.mode !== 'remote' ? '' : 'disabled'}>
@@ -168,7 +304,7 @@ function timeline(video, index) {
   </div>`;
 }
 
-function hitList(v, frame) {
+function hitList(v, frame, row) {
   const summary = v.mode === 'preview' ? '尚未运行模型' : '当前帧 · ' + frame.detections.length + ' 次检测';
   return `<aside class="video-settings frame-inspector">
     ${title(summary)}
@@ -184,11 +320,12 @@ function hitList(v, frame) {
       <div><dt>累计检测</dt><dd>${v.mode === 'preview' ? '未运行' : v.detections + ' 次'}</dd></div>
       <div><dt>保留候选</dt><dd>${v.mode === 'preview' ? '—' : active(v).length + ' 条'}</dd></div>
     </dl>
+    ${row ? html(frameScale(row)) : ''}
     ${v.candidates.length ? link('distress','去病害档案复核') : ''}
   </aside>`;
 }
 
-export function viewer(v, index, calibrating = null) {
+export function viewer(v, index, calibrating = null, gsd = null) {
   const frame = v.frames[index];
   return `<section class="panel video-viewer" id="video-viewer">
     <div class="frame-side">
@@ -199,7 +336,7 @@ export function viewer(v, index, calibrating = null) {
       <div class="frame-stage ${calibrating ? 'mapping' : ''}">${overlay(v, frame, calibrating?.points)}</div>
       ${timeline(v, index)}
     </div>
-    ${calibrating ? calibrationForm(calibrating) : hitList(v, frame)}
+    ${calibrating ? calibrationForm(calibrating) : hitList(v, frame, gsd?.frames?.[index])}
   </section>`;
 }
 
@@ -245,7 +382,7 @@ function reviewControls(t) {
   </div>`;
 }
 
-function archive(v, page, query) {
+function archive(v, page, query, gsd) {
   if (v.mode === 'preview') return `<section class="panel">${empty('未运行病害模型','本次仅抽取视频帧。接入权重后重新上传，即可生成病害候选。',link('inspection','返回巡检'))}</section>`;
   const matched = v.candidates.filter(t => (t.id+' '+t.label+' '+reviews[t.review]).toLowerCase().includes(query.trim().toLowerCase()));
   const pages = Math.ceil(matched.length / 30);
@@ -265,7 +402,8 @@ function archive(v, page, query) {
         <dl class="facts"><div><dt>最高置信度</dt><dd>${v.mode === 'example' ? '模拟标记' : pct(t.confidence)}</dd></div>
           <div><dt>图像记录</dt><dd>${hit.contour ? '分割轮廓' : '检测框'} · C 级</dd></div>
           <div><dt>框宽 × 高 (px)</dt><dd>${num(hit.box[2]-hit.box[0],1)} × ${num(hit.box[3]-hit.box[1],1)}</dd></div>
-          <div><dt>证据帧</dt><dd><button class="text-button" data-frame="${t.best}">${icon('locate',16)}${stamp(best.time_s)} 查看</button></dd></div></dl>
+          <div><dt>证据帧</dt><dd><button class="text-button" data-frame="${t.best}">${icon('locate',16)}${stamp(best.time_s)} 查看</button></dd></div>
+          ${measureFacts(gsd, t.id).map(html).join('')}</dl>
       </article>`;
     }).join('')}
     ${!matched.length ? `<p class="muted">${v.candidates.length ? '无匹配候选，请更换关键词。' : '抽样帧中没有检出候选，不能据此确定路面没有病害。'}</p>` : ''}
@@ -328,10 +466,14 @@ function maintenance(v, geometry, stats) {
 }
 
 export function videoPage(state, route, view) {
-  const {video: v, geometry: g, cycling} = state.data;
+  const {video: v, geometry: g, cycling, gsd, lane, geometry_v0: scenario} = state.data;
   const heading = videoHeading(v, route === 'inspection');
-  if (route === 'inspection') return heading + viewer(v, view.frame) + historyPanel(state.catalog, v.id);
-  if (route === 'distress') return heading + archive(v, view.page, view.query);
+  const scale = () => {
+    const node = scalePanel(v, {gsd, lane, scenario});
+    return node ? html(node) : '';
+  };
+  if (route === 'inspection') return heading + viewer(v, view.frame, null, gsd) + scale() + historyPanel(state.catalog, v.id);
+  if (route === 'distress') return heading + archive(v, view.page, view.query, gsd);
   if (route === 'cycling') return heading + observations(v, state.status) +
     (v.linked ? cyclingPanel(cycling, false, true) : '');
   if (route === 'priority') return heading + maintenance(v, g, cycling);
@@ -339,12 +481,12 @@ export function videoPage(state, route, view) {
   const detail = route === 'sections';
   const road = g.status === 'ok' ? roadPanel(g, state.index, state.plan, detail) +
     (detail ? sectionTable(g, state.index) : '') : '';
-  if (detail) return heading + widthContext(v, g, true) + road;
+  if (detail) return heading + widthContext(v, g, true) + scale() + road;
   const review = `<section class="panel content-panel">
     ${title('病害候选', v.candidates.length ? link('distress','进入档案') : '')}
     <p class="muted">${v.mode === 'preview' ? '仅完成视频解码与抽帧。' : `共检测 ${v.detections} 次，按相邻帧合并后保留 ${active(v).length} 条候选。`}</p>
     <div class="toolbar">${link('cycling', '骑行观测')}${link('priority','养护复核')}</div>
   </section>`;
-  return heading + (road || viewer(v, view.frame)) + `<div class="split">${widthContext(v,g,false)}${review}</div>` +
+  return heading + (road || viewer(v, view.frame, null, gsd)) + `<div class="split">${widthContext(v,g,false)}${review}</div>` +
     (v.linked ? cyclingPanel(cycling, false) : '');
 }

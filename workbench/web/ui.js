@@ -80,3 +80,12 @@ export function readPref(key, fallback = '') {
 export function savePref(key, value) {
   try { sessionStorage.setItem('ct.workbench.' + key, value); } catch { /* Optional view state. */ }
 }
+
+// Like request, but returns the status and parsed body, so callers can show server detail on 422.
+export async function post(path, body) {
+  const res = await fetch(path, {
+    method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(body),
+  });
+  const data = await res.json().catch(() => null);
+  return {ok: res.ok, status: res.status, body: data};
+}

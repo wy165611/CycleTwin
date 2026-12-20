@@ -1,4 +1,17 @@
-"""Adjacent-frame associations are review candidates, not unique physical defects."""
+"""Adjacent-frame associations are review candidates, not unique physical defects.
+
+Lane-class detections (bike_lane, lane_divider) are not defects. They never get a track
+or a review candidate. Their only consumer is lane.py.
+"""
+from .lane import LaneClasses
+
+_CLASSES = LaneClasses()
+LANE_LABELS = frozenset((_CLASSES.lane, _CLASSES.divider))
+
+
+def is_lane(item):
+    """True for a detection whose label is a lane class."""
+    return item.get("label") in LANE_LABELS
 
 
 def iou(a, b):
@@ -16,6 +29,8 @@ class Candidates:
         self.previous = []
 
     def append(self, frame, items):
+        # Lane-class items are dropped here, so they never get an id or a track.
+        items = [item for item in items if not is_lane(item)]
         # Match one-to-one by decreasing overlap. No extrapolation across gaps.
         pairs = [(iou(old["box"], item["box"]), i, j)
                  for i, old in enumerate(self.previous) for j, item in enumerate(items)

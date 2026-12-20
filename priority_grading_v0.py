@@ -40,7 +40,7 @@ import stat
 from statistics import median
 from typing import Annotated, Literal, Sequence
 
-from pydantic import Field, ValidationError, model_validator
+from pydantic import Field, ValidationError, ValidationInfo, field_validator, model_validator
 
 from contracts import Contract, Distress, Grade, Nonnegative, Ref, Road, Source, require_metric
 from cross_section import Section, cross_section
@@ -138,6 +138,15 @@ V0_LIMITATIONS: tuple[str, ...] = (
 # 2. Field Coding & Input Contracts (Revision 2)
 # =============================================================================
 
+def _require_inferred_opt_in(value: str, info: ValidationInfo) -> str:
+    """Accept ``inferred`` provenance only when validated with ``allow_inferred=True`` context."""
+    if value == "inferred":
+        context = info.context if isinstance(info.context, dict) else {}
+        if context.get("allow_inferred") is not True:
+            raise ValueError("inferred source requires validation context allow_inferred=True")
+    return value
+
+
 class CrossingBoundary(Contract):
     """Explicit definition of the bike/motor-vehicle boundary at a distress site.
 
@@ -168,7 +177,7 @@ class V0Observation(Contract):
     """
 
     rider_pass_id: Ref
-    source: Literal["synthetic", "manual"]
+    source: Literal["synthetic", "manual", "inferred"]
     upstream_free: State
     offset_m: Annotated[float, Field(strict=True, allow_inf_nan=False)] | None
     crossing: CrossingState
@@ -176,6 +185,11 @@ class V0Observation(Contract):
     upstream: Annotated[Frames | Gates, Field(discriminator="method")] | None
     min_speed_mps: Speed | None
     note: str | None = None
+
+    @field_validator("source")
+    @classmethod
+    def _gate_inferred_source(cls, value: str, info: ValidationInfo) -> str:
+        return _require_inferred_opt_in(value, info)
 
 
 class ExposureInputModel(Contract):
@@ -218,7 +232,7 @@ class CandidateV0Input(Contract):
     """One synthetic distress-site candidate for the V0 offline CLI."""
 
     candidate_id: Ref
-    source: Literal["synthetic"]
+    source: Literal["synthetic", "inferred"]
     scenario_id: Ref
     road: Road
     road_width_measured: bool = True
@@ -229,12 +243,17 @@ class CandidateV0Input(Contract):
     observations: tuple[V0Observation, ...]
     baseline_observations: tuple[V0Observation, ...] | None = None
 
+    @field_validator("source")
+    @classmethod
+    def _gate_inferred_source(cls, value: str, info: ValidationInfo) -> str:
+        return _require_inferred_opt_in(value, info)
+
 
 class BatchV0Input(Contract):
     """Batch synthetic input for the V0 CLI."""
 
     schema_version: Literal["v0"]
-    source: Literal["synthetic"]
+    source: Literal["synthetic", "inferred"]
     candidates: tuple[CandidateV0Input, ...] = Field(min_length=1)
 
     @model_validator(mode="after")
@@ -243,6 +262,11 @@ class BatchV0Input(Contract):
         if len(ids) != len(set(ids)):
             raise ValueError("duplicate candidate_id")
         return self
+
+    @field_validator("source")
+    @classmethod
+    def _gate_inferred_source(cls, value: str, info: ValidationInfo) -> str:
+        return _require_inferred_opt_in(value, info)
 
 
 # =============================================================================
@@ -275,15 +299,19 @@ def zero_event_upper_bound_95(denominator: int) -> float:
     return 1.0 - (0.05 ** (1.0 / denominator))
 
 
-def _check_synthetic_candidate(candidate: CandidateV0Input) -> None:
-    if candidate.road.source != Source.SYNTHETIC:
+def _check_synthetic_candidate(candidate: CandidateV0Input, *, allow_inferred: bool = False) -> None:
+    """Synthetic-only by default; ``allow_inferred=True`` also admits inferred records."""
+    allowed = {"synthetic", "inferred"} if allow_inferred else {"synthetic"}
+    if candidate.source not in allowed:
+        raise ValueError("synthetic candidate source required")
+    if candidate.road.source not in allowed:
         raise ValueError("synthetic geometry required for road")
-    if any(item.source != Source.SYNTHETIC for item in candidate.distresses):
+    if any(item.source not in allowed for item in candidate.distresses):
         raise ValueError("synthetic geometry required for distresses")
-    if any(obs.source != "synthetic" for obs in candidate.observations):
+    if any(obs.source not in allowed for obs in candidate.observations):
         raise ValueError("synthetic observations required")
     if candidate.baseline_observations is not None:
-        if any(obs.source != "synthetic" for obs in candidate.baseline_observations):
+        if any(obs.source not in allowed for obs in candidate.baseline_observations):
             raise ValueError("synthetic baseline_observations required")
 
 
@@ -1314,10 +1342,12 @@ def weighted_behavior_score(
 # 9. Batch Evaluation & Safe Local CLI
 # =============================================================================
 
-def evaluate_batch(request: BatchV0Input) -> dict:
+def evaluate_batch(request: BatchV0Input, *, allow_inferred: bool = False) -> dict:
+    if request.source == "inferred" and not allow_inferred:
+        raise ValueError("inferred batch requires allow_inferred=True")
     results = []
     for cand in sorted(request.candidates, key=lambda c: c.candidate_id):
-        _check_synthetic_candidate(cand)
+        _check_synthetic_candidate(cand, allow_inferred=allow_inferred)
         res = evaluate_controlled_comparison(
             cand.road,
             cand.distresses,

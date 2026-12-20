@@ -5,10 +5,14 @@ from typing import Annotated
 import numpy as np
 from pydantic import Field
 from shapely import Polygon
+from shapely.errors import GEOSException
 
 from contracts import Contract, Distress, Number, Point, Road, Scale
 from sections import Request
 from ..reports import project_geometry
+from . import lane
+from .gsd import CALIBRATION_ID, HFOV_DEG, lane_assumptions, lane_settings, measure_lane
+from .tracking import is_lane
 
 
 class Calibration(Contract):
@@ -73,7 +77,7 @@ def geometry(job, result, calibration):
     stations = {round(c.length_m * i / 30, 8) for i in range(31)}
     stations = {s for s in stations if s <= c.length_m} | {c.length_m}
     for record in sample["detections"]:
-        if record["id"] in excluded:
+        if is_lane(record) or record["id"] in excluded:
             continue
         x, y, right, bottom = record["box"]
         points = record["contour"] or [(x, y), (right, y), (right, bottom), (x, bottom)]
@@ -106,3 +110,137 @@ def geometry(job, result, calibration):
 
 EXAMPLE_CALIBRATION = Calibration(frame=3, points=((0, 65), (800, 65), (800, 385), (0, 385)),
                                   length_m=8, width_m=3.2, error_m=.1, reference="artificial-plane")
+
+
+LANE_BASIS = "lane from detections at nadir GSD scale; straight road; no depth"
+
+
+def _number(value):
+    return None if value is None else float(value)
+
+
+def _lane_view(status, reasons, geo=None, divider_type=None):
+    return dict(status=status, divider_d_m=_number(getattr(geo, "divider_d_m", None)),
+                reasons=list(reasons), width_m=_number(getattr(geo, "width_m", None)),
+                length_m=_number(getattr(geo, "length_m", None)),
+                error_m=_number(getattr(geo, "error_m", None)), divider_type=divider_type)
+
+
+def _gsd_view(assessed, reference=None):
+    if assessed is None:
+        return dict(status="not_run", srt_status=None, hfov_deg=HFOV_DEG, altitude_error_status=None,
+                    altitude_error_m=None, warnings=[], frames=[], reference=None)
+    frames = [dict(time_s=row["time_s"], altitude_m=row["altitude_m"], gsd_m=row["gsd_m"],
+                   status=row["status"], reason=row["reason"], warnings=row["warnings"])
+              for row in assessed["frames"]]
+    return dict(status=assessed["status"], srt_status=assessed["srt_status"],
+                hfov_deg=assessed["hfov_deg"], altitude_error_status=assessed["altitude_error_status"],
+                altitude_error_m=assessed["altitude_error_m"], warnings=assessed["warnings"],
+                frames=frames, reference=reference)
+
+
+def _hold(reasons, lane_view, gsd, assumptions=None):
+    return dict(geometry_v0=dict(status="hold", reasons=list(reasons)), lane=lane_view, gsd=gsd,
+                assumptions=assumptions)
+
+
+def _reference(assessed, result, excluded, manual):
+    """Pick the single frame that defines the scenario. Returns (frame index or None, reasons)."""
+    if assessed is None:
+        return None, ["gsd_not_run"]
+    rows = assessed["frames"]
+    if manual is not None:
+        if rows[manual["frame"]]["status"] == "ok":
+            return manual["frame"], []
+        return None, ["manual_frame_uncalibrated"]
+    metric = [i for i, row in enumerate(rows) if row["status"] == "ok"]
+    if not metric:
+        return None, ["gsd_uncalibrated", *sorted({row["reason"] for row in rows if row["reason"]})]
+
+    def live(i):
+        return sum(not is_lane(item) and item["id"] not in excluded
+                   for item in result["frames"][i]["detections"])
+
+    # The metric frame with the most live detections. The earliest frame wins a tie.
+    return max(metric, key=lambda i: (live(i), -i)), []
+
+
+def _scenario(info, frame, row, geo, live):
+    """Road-frame Request for one frame, or None when no detection lands on the road."""
+    frame_id = f'{info["id"]}-f{frame["index"]}'
+    ref = dict(schema_version="0.1", road_id=info["id"], frame_id=frame_id,
+               axes="s_forward_d_to_curb", source="inferred", source_id=frame_id,
+               source_sha256=info["sha256"])
+    road = Road(**ref, scale=Scale(grade="B", unit="m", calibration_id=CALIBRATION_ID,
+                                   basis=LANE_BASIS, error_bound_m=geo.error_m),
+                length=geo.length_m, width=geo.width_m)
+    scale = Scale.model_validate(row["scale"])
+    stations = {round(geo.length_m * i / 30, 8) for i in range(31)}
+
+    def to_road(points):
+        return [(float(s), float(d)) for s, d in lane.to_road_frame(points, geo)]
+
+    items = []
+    for record in live:
+        x0, y0, x1, y1 = record["box"]
+        contour = to_road(record["contour"]) if record["contour"] else None
+        polygon = Polygon(contour) if contour and len(set(contour)) >= 3 else None
+        if polygon is not None and polygon.is_valid and polygon.area > 0:
+            shape, along = dict(contour=contour), [s for s, _ in contour]
+        else:
+            # A box, or a contour that is no longer a valid polygon, becomes a named bbox proxy.
+            box = to_road([(x0, y0), (x1, y0), (x1, y1), (x0, y1)])
+            along, across = [s for s, _ in box], [d for _, d in box]
+            if min(along) >= max(along) or min(across) >= max(across):
+                continue
+            shape = dict(bbox_proxy=(min(along), min(across), max(along), max(across)))
+        stations.add(min(geo.length_m, max(0.0, (min(along) + max(along)) / 2)))
+        items.append(Distress(**ref, scale=scale, distress_id=record["id"],
+                              kind=f'cls-{record["class_id"]}', **shape))
+    if not items:
+        return None
+    request = Request(schema_version="0.1", scenario_id=frame_id, road=road,
+                      distresses=tuple(items), stations_m=tuple(sorted(stations)))
+    return request.model_dump(mode="json")
+
+
+def geometry_v0(info, result, assessed, manual=None, settings=None):
+    """Metric road scenario for one reference frame, built from lane geometry and the nadir GSD.
+
+    Lane-class detections go to lane.py only. Distresses are the other detections, minus
+    dismissed candidates. Returns geometry_v0, lane, gsd and assumptions (the lane.py direction
+    assumptions, or None when lane.py did not run). A missing lane or scale holds the scenario
+    with reasons. settings comes from gsd.lane_settings(); None uses the defaults, and its
+    divider_type is reported in lane.divider_type on every lane view. The 4-point calibration
+    path does not use this function.
+    """
+    settings = lane_settings() if settings is None else settings
+    divider = settings["divider_type"]
+    excluded = {t["id"] for t in result["candidates"] if t["review"] == "dismissed"}
+    index, reasons = _reference(assessed, result, excluded, manual)
+    if index is None:
+        return _hold(reasons, _lane_view("unavailable", reasons, divider_type=divider), _gsd_view(assessed))
+    frame, row = result["frames"][index], assessed["frames"][index]
+    live = [item for item in frame["detections"] if not is_lane(item) and item["id"] not in excluded]
+    reference = dict(frame=index, time_s=frame["time_s"], frame_id=f'{info["id"]}-f{frame["index"]}',
+                     detections=[item for item in row["detections"] if item["id"] not in excluded])
+    gsd = _gsd_view(assessed, reference)
+    items = frame.get("lane_detections", [])
+    assumptions = lane_assumptions(items, manual, settings)
+    try:
+        geo = measure_lane(items, row, assessed["altitude_error_m"],
+                           (info["width"], info["height"]), manual, settings)
+    except (ValueError, ArithmeticError, GEOSException):
+        return _hold(["lane_failed"], _lane_view("unavailable", ["lane_failed"], divider_type=divider),
+                     gsd, assumptions)
+    if geo.status != "ok":
+        reasons = list(geo.reasons) or [f"lane_{geo.status}"]
+        return _hold(reasons, _lane_view(geo.status, reasons, geo, divider), gsd, assumptions)
+    lane_view = _lane_view("ok", list(geo.reasons), geo, divider)
+    try:
+        scenario = _scenario(info, frame, row, geo, live)
+    except (ValueError, TypeError, ArithmeticError, GEOSException):
+        return _hold(["geometry_invalid"], lane_view, gsd, assumptions)
+    if scenario is None:
+        return _hold(["no_projected_candidates"], lane_view, gsd, assumptions)
+    return dict(geometry_v0=scenario, lane=lane_view, gsd=gsd, assumptions=assumptions)

@@ -1,4 +1,4 @@
-import {esc, num, pct, icon, link, title, source, empty, note} from './ui.js';
+import {$, esc, num, pct, icon, link, title, source, empty, note, post} from './ui.js';
 
 const metrics = {crossing: '越线', offset: '横向避让', slowdown: '相对减速'};
 const keys = Object.keys(metrics);
@@ -156,4 +156,300 @@ export function contributions(report) {
       }).join('')}</dl></details>`).join('')}
     ${note('行为评分缺少有效分母、越线率的敏感性范围跨越 5% 判据，或候选得分范围重叠时，系统会保留净宽对照并暂缓行为排序。')}
   </section>`;
+}
+
+// Priority V0 for the current video job, via POST /api/priority/v0. The response is shown as
+// Method A and Method B side by side, never merged. Server text reaches the page through
+// textContent only. The static markup below holds no server values.
+const boundaries = ['paint_line', 'curb_edge', 'soft_bollard_line', 'unmarked_lane_edge',
+  'none_hard_barrier', 'none_no_adjacent_motor_lane'];
+const separations = ['hard_physical', 'non_physical_or_crossable', 'unknown'];
+const decimal = /^(\d+(\.\d*)?|\.\d+)$/;
+const whole = /^\d+$/;
+const jobId = /^video-[a-f0-9]{24}$/;
+const requestLimit = 8192; // Bytes. The server rejects larger bodies with 422 and no detail.
+const videoErrors = new Map([
+  [404, '视频任务已不存在，请重新选择任务。'],
+  [409, '视频任务尚未完成，请等待处理结束。'],
+]);
+const option = value => `<option value="${value}">${value}</option>`;
+
+export function priorityV0Empty() {
+  return `<section class="panel">
+    <div class="empty">${icon('file', 26)}<h2>养护优先级需要视频任务</h2>
+    <p>完成一个视频巡检任务后，这里会用它的单帧断面与车道几何运行 V0 评级。</p>
+    ${link('inspection', '前往视频巡检')}</div>
+  </section>`;
+}
+
+export function priorityV0Panel(job) {
+  return `<section class="panel content-panel priority-v0">
+    ${title('养护优先级 V0', '<span class="tag">实验</span>')}
+    ${note('逐个病害给出方法 A（几何）与方法 B（骑行行为）结果，两列并列显示，不合并为单一等级。结果为实验输出，不作为现场养护建议。')}
+    <form id="priority-v0" class="v0-form" data-job="${esc(job)}" novalidate>
+      <fieldset class="v0-group">
+        <legend>车道与分隔</legend>
+        <div class="v0-grid">
+          <label class="v0-field">分隔类型
+            <select name="divider_type"><option value="">未声明</option>${boundaries.map(option).join('')}</select>
+          </label>
+        </div>
+        ${note('none_* 表示该边界不可跨越。未声明时，方法 B 保留，原因为 crossing_boundary_missing。')}
+      </fieldset>
+      <fieldset class="v0-group">
+        <legend>交通流暴露</legend>
+        <div class="v0-grid">
+          <label class="v0-field">分隔方式
+            <select name="separation" required><option value="">请选择</option>${separations.map(option).join('')}</select>
+          </label>
+          <label class="v0-field wide">速度样本 (km/h，逗号分隔)
+            <input name="speed_samples_kmh" autocomplete="off" placeholder="例如 42, 47, 51">
+          </label>
+          <label class="v0-field">v85 (km/h)<input name="v85_kmh" inputmode="decimal" autocomplete="off"></label>
+          <label class="v0-field">v85 样本数<input name="speed_sample_count" inputmode="numeric" autocomplete="off"></label>
+          <label class="v0-field">车辆数<input name="vehicle_count" inputmode="numeric" autocomplete="off"></label>
+          <label class="v0-field">观测时长 (s)<input name="duration_s" inputmode="decimal" autocomplete="off"></label>
+          <label class="v0-field">车道数<input name="lane_count" inputmode="numeric" autocomplete="off" placeholder="默认 1"></label>
+        </div>
+        ${note('速度样本与 v85 二选一。车辆数与观测时长需同时填写，车道数需与二者一起填写。留空的项目会使流量或速度区间变宽。')}
+      </fieldset>
+      <div class="form-actions">
+        <span id="priority-v0-message" role="status" class="muted"></span>
+        <button type="submit" class="primary">运行 V0 评级</button>
+      </div>
+    </form>
+    <div id="priority-v0-output" aria-live="polite"></div>
+  </section>`;
+}
+
+// Turns the form into the exposure payload. Blank optional fields are left out, so the server
+// widens the interval for them, as its own rules do. Returns {error} for an invalid entry.
+function exposureFrom(form) {
+  const field = name => form.elements[name].value.trim();
+  const fail = error => ({error});
+  const separation = field('separation');
+  if (!separation) return fail('请选择分隔方式。');
+  const exposure = {separation};
+  const speeds = field('speed_samples_kmh');
+  const v85 = field('v85_kmh');
+  const count = field('speed_sample_count');
+  const vehicles = field('vehicle_count');
+  const duration = field('duration_s');
+  const lanes = field('lane_count');
+  if (speeds && (v85 || count)) return fail('速度样本与 v85 只能填写一种。');
+  if (speeds) {
+    const parts = speeds.split(',').map(part => part.trim());
+    if (!parts.every(part => decimal.test(part))) return fail('速度样本须为逗号分隔的非负数字。');
+    exposure.speed_samples_kmh = parts.map(Number);
+  }
+  if (v85 || count) {
+    if (!v85 || !count) return fail('使用 v85 时，v85 与速度样本数需同时填写。');
+    if (!decimal.test(v85)) return fail('v85 须为非负数字。');
+    if (!whole.test(count)) return fail('速度样本数须为非负整数。');
+    exposure.v85_kmh = Number(v85);
+    exposure.speed_sample_count = Number(count);
+  }
+  if (vehicles) {
+    if (!whole.test(vehicles)) return fail('车辆数须为非负整数。');
+    exposure.vehicle_count = Number(vehicles);
+  }
+  if (duration) {
+    if (!decimal.test(duration) || Number(duration) <= 0) return fail('观测时长须大于 0。');
+    exposure.duration_s = Number(duration);
+  }
+  if (lanes) {
+    if (!whole.test(lanes) || Number(lanes) < 1) return fail('车道数须为不小于 1 的整数。');
+    if (!vehicles || !duration) return fail('填写车道数时，车辆数与观测时长也需填写。');
+    exposure.lane_count = Number(lanes);
+  }
+  return {exposure};
+}
+
+function node(tag, text = '', className = '') {
+  const element = document.createElement(tag);
+  if (text !== '') element.textContent = text;
+  if (className) element.className = className;
+  return element;
+}
+
+function listOf(items) {
+  if (!Array.isArray(items) || !items.length) return node('span', '无', 'muted');
+  const list = node('ul', '', 'v0-list');
+  for (const item of items) list.append(node('li', String(item)));
+  return list;
+}
+
+function interval(value) {
+  return Array.isArray(value) && value.length === 2 ? value.join(' – ') : '—';
+}
+
+function pair(term, value) {
+  const wrap = node('div');
+  const dd = node('dd');
+  if (value instanceof Node) dd.append(value);
+  else dd.textContent = String(value);
+  wrap.append(node('dt', term), dd);
+  return wrap;
+}
+
+function methodList(method = {}) {
+  const list = node('dl', '', 'v0-method');
+  list.append(
+    pair('等级', method.grade ?? '—'),
+    pair('等级区间', interval(method.grade_interval)),
+    pair('保留原因', listOf(method.hold_reasons)),
+    pair('警告', listOf(method.warnings)),
+  );
+  return list;
+}
+
+function defectRow(defect) {
+  const row = node('tr');
+  const id = node('th', String(defect.distress_id ?? '—'));
+  id.scope = 'row';
+  const station = defect.station;
+  const stationCell = node('td', station
+    ? `${num(station.station_m, 2)} m · 损失率 ${num(station.loss_ratio, 3)}` : '—');
+  stationCell.dataset.column = '断面';
+  const crossing = defect.crossing_boundary ?? {};
+  const crossingCell = node('td', '', 'v0-cell');
+  crossingCell.dataset.column = '跨越边界';
+  crossingCell.append(node('div', String(crossing.status ?? '—')));
+  if (crossing.boundary_type) crossingCell.append(node('div', String(crossing.boundary_type), 'muted'));
+  if (Array.isArray(defect.warnings) && defect.warnings.length) {
+    crossingCell.append(node('div', '警告', 'muted'), listOf(defect.warnings));
+  }
+  const methodA = node('td', '', 'v0-cell');
+  methodA.dataset.column = '方法 A（几何）';
+  methodA.append(methodList(defect.method_a));
+  const methodB = node('td', '', 'v0-cell');
+  methodB.dataset.column = '方法 B（骑行行为）';
+  methodB.append(methodList(defect.method_b));
+  row.append(id, stationCell, crossingCell, methodA, methodB);
+  return row;
+}
+
+function headRow(labels) {
+  const thead = node('thead');
+  const row = node('tr');
+  for (const text of labels) row.append(node('th', text));
+  thead.append(row);
+  return thead;
+}
+
+function tableWrap(table) {
+  const wrap = node('div', '', 'table-wrap');
+  wrap.append(table);
+  return wrap;
+}
+
+function defectTable(defects) {
+  if (!Array.isArray(defects) || !defects.length) return node('p', '没有可评级的病害。', 'muted');
+  const table = node('table', '', 'v0-table');
+  const body = node('tbody');
+  body.append(...defects.map(defectRow));
+  table.append(headRow(['病害编号', '断面', '跨越边界', '方法 A（几何）', '方法 B（骑行行为）']), body);
+  return tableWrap(table);
+}
+
+function measureTable(reference) {
+  const detections = reference?.detections;
+  if (!Array.isArray(detections) || !detections.length) return null;
+  const body = node('tbody');
+  for (const detection of detections) {
+    const row = node('tr');
+    const id = node('th', String(detection.id ?? '—'));
+    id.scope = 'row';
+    const area = node('td', num(detection.area_m2, 3));
+    area.dataset.column = '面积 (m²)';
+    const long = node('td', num(detection.long_m, 2));
+    long.dataset.column = '长 (m)';
+    const short = node('td', num(detection.short_m, 2));
+    short.dataset.column = '短 (m)';
+    row.append(id, area, long, short);
+    body.append(row);
+  }
+  const table = node('table', '', 'v0-table');
+  table.append(headRow(['检测编号', '面积 (m²)', '长 (m)', '短 (m)']), body);
+  const caption = node('p', `参考帧 ${reference.frame_id ?? '—'}，时间 ${num(reference.time_s, 2)} s`, 'muted');
+  return [node('h3', '参考帧检测尺寸'), caption, tableWrap(table)];
+}
+
+function resultView(data) {
+  const view = node('div', '', 'v0-result');
+  if (typeof data.notice === 'string') view.append(node('p', data.notice, 'notice'));
+  if (data.scenario_id) view.append(node('p', `情景编号 ${data.scenario_id}`, 'muted'));
+  if (data.status === 'hold') {
+    view.append(node('h3', '暂不评级'), listOf(data.hold_reasons));
+  } else if (data.status === 'ok') {
+    view.append(node('h3', '逐病害结果'), defectTable(data.defects));
+    const measures = measureTable(data.gsd_reference);
+    if (measures) view.append(...measures);
+  } else {
+    view.append(node('p', '服务返回了无法识别的结果。', 'warning-text'));
+  }
+  if (Array.isArray(data.warnings) && data.warnings.length) {
+    view.append(node('h3', '警告'), listOf(data.warnings));
+  }
+  if (Array.isArray(data.limitations) && data.limitations.length) {
+    const details = node('details');
+    details.append(node('summary', '限制说明'), listOf(data.limitations));
+    view.append(details);
+  }
+  return view;
+}
+
+function setBusy(form, busy) {
+  form.setAttribute('aria-busy', String(busy));
+  form.querySelectorAll('input, select, button').forEach(control => { control.disabled = busy; });
+}
+
+export async function runPriorityV0(form) {
+  const output = $('#priority-v0-output');
+  const say = (text, error = false) => {
+    const line = $('#priority-v0-message');
+    line.textContent = text;
+    line.className = error ? 'warning-text' : 'muted';
+  };
+  const parsed = exposureFrom(form);
+  if (parsed.error) return say(parsed.error, true);
+  const job = form.dataset.job;
+  if (!jobId.test(job)) return say('视频任务编号无效，请重新选择任务。', true);
+  setBusy(form, true);
+  output.replaceChildren();
+  say('正在读取视频结果…');
+  try {
+    const video = await post('/api/video/result', {id: job});
+    if (!form.isConnected) return;
+    if (!video.ok) return say(videoErrors.get(video.status) ?? '无法读取视频结果，请稍后重试。', true);
+    const {geometry_v0: geometry, lane, gsd} = video.body ?? {};
+    if (!geometry || !lane) return say('视频结果缺少断面或车道信息，无法评级。', true);
+    const divider = form.elements.divider_type.value;
+    const body = {
+      geometry_v0: geometry,
+      lane: divider ? {...lane, divider_type: divider} : lane,
+      exposure: parsed.exposure,
+    };
+    if (gsd?.reference) body.gsd = {reference: gsd.reference};
+    if (new TextEncoder().encode(JSON.stringify(body)).length > requestLimit) {
+      return say('请求超过服务端 8 KB 上限，无法计算。', true);
+    }
+    say('正在计算…');
+    const response = await post('/api/priority/v0', body);
+    if (!form.isConnected) return;
+    if (response.status === 422) {
+      const detail = Array.isArray(response.body?.detail) ? response.body.detail : [];
+      say('请求未通过校验，请修正后重试。', true);
+      output.replaceChildren(node('p', '服务端返回以下问题：', 'muted'),
+        listOf(detail.length ? detail : ['请求无效，或超过服务端请求上限。']));
+      return;
+    }
+    if (!response.ok) return say('计算失败，请检查本地服务后重试。', true);
+    output.replaceChildren(resultView(response.body ?? {}));
+    say('计算完成。');
+  } catch {
+    if (form.isConnected) say('无法连接本地服务，请检查服务后重试。', true);
+  } finally {
+    if (form.isConnected) setBusy(form, false);
+  }
 }

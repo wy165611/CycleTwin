@@ -5,7 +5,7 @@ from pathlib import Path
 from PIL import Image, ImageDraw
 
 from .detectors import VideoError
-from .tracking import Candidates
+from .tracking import Candidates, is_lane
 
 MAX_SECONDS = 1800
 MAX_PIXELS = 4096 * 2304
@@ -85,7 +85,7 @@ def inspect(stream, folder: Path, detector, sample_rate, update, cancelled):
         tracks = Candidates()
         start = None
         last_time = -1
-        next_tick = total = size = points = 0
+        next_tick = total = seen = size = points = 0
         for index, frame in enumerate(clip.decode(video)):
             if cancelled.is_set():
                 raise VideoError("cancelled")
@@ -108,27 +108,54 @@ def inspect(stream, folder: Path, detector, sample_rate, update, cancelled):
             next_tick = tick + 1
             if len(frames) >= MAX_SAMPLES:
                 raise VideoError("too_long")
-            items = []
+            found = []
             if detector:
                 try:
-                    items = detector.predict(frame.to_ndarray(format="bgr24"))
+                    found = detector.predict(frame.to_ndarray(format="bgr24"))
                 except VideoError:
                     raise
                 except Exception as exc:
                     raise VideoError("inference_failed") from exc
+            # Lane classes feed lane.py only. Distresses are the rest: they are counted and tracked.
+            lanes = [item for item in found if is_lane(item)]
+            items = [item for item in found if not is_lane(item)]
+            seen += len(found)
             total += len(items)
-            points += sum(len(item["contour"] or ()) for item in items)
-            if total > MAX_DETECTIONS or points > MAX_POINTS:
+            points += sum(len(item["contour"] or ()) for item in found)
+            if seen > MAX_DETECTIONS or points > MAX_POINTS:
                 raise VideoError("too_many_results")
             pos = len(frames)
             tracks.append(pos, items)
             size += _preview(frame, folder / f"{pos}.jpg")
             if size > MAX_PREVIEW_BYTES:
                 raise VideoError("too_many_results")
-            frames.append(dict(index=index, time_s=round(seconds, 6), detections=items))
+            frames.append(dict(index=index, time_s=round(seconds, 6), detections=items,
+                               lane_detections=lanes))
             update(sampled=len(frames), elapsed_s=seconds, detections=total)
         if not frames:
             raise VideoError("invalid_video")
         if video.frames and index + 1 < video.frames:
             raise VideoError("incomplete_video")
         return dict(frames=frames, candidates=list(tracks.tracks.values()), decoded=index + 1)
+
+
+def probe_size(source):
+    """Return (width, height) from the MP4 header only. source is a path or an open binary
+    stream, which is rewound first. Both open a stream like inspect(), because a path would
+    fail the empty protocol_whitelist."""
+    import av
+
+    def header(stream):
+        with av.open(stream, mode="r", format="mov", container_options={
+            "enable_drefs": "0", "use_absolute_path": "0", "protocol_whitelist": "",
+        }) as clip:
+            if not clip.streams.video:
+                raise VideoError("invalid_video")
+            video = clip.streams.video[0]
+            return video.width, video.height
+
+    if hasattr(source, "read"):
+        source.seek(0)
+        return header(source)
+    with open(source, "rb") as stream:
+        return header(stream)

@@ -1,6 +1,9 @@
 import {$, readPref, savePref} from './ui.js';
 import {errorText, terminal, uploadPanel, progressPanel, historyPanel, videoPage, viewer} from './video.js';
 
+// Matches the backend SRT_LIMIT. Larger files are refused before the upload starts.
+const SRT_LIMIT = 1024 * 1024;
+
 export async function videoRequest(action, data = {}) {
   const response = await fetch('/api/video/' + action, {
     method: 'POST', headers: {'Content-Type':'application/json'}, body: JSON.stringify(data),
@@ -12,7 +15,7 @@ export async function videoRequest(action, data = {}) {
 
 export function videoController({state, render, load, route, message, showDialog, refreshChoices}) {
   const view = {id: null, frame: 0, page: 0, query: '', mapping: null};
-  const draft = {file: null, rate: 2, error: '', open: false};
+  const draft = {file: null, srt: null, rate: 2, error: '', open: false};
   const content = $('#content');
   const current = () => state.data?.video;
   let upload, poll, writing = false;
@@ -98,12 +101,30 @@ export function videoController({state, render, load, route, message, showDialog
     ($('#start-video').disabled ? $('#pick-video') : $('#start-video')).focus({preventScroll: true});
   }
 
+  function pickSrt(file) {
+    if (!file || !/\.srt$/i.test(file.name)) draft.error = '请选择一个 SRT 字幕文件。';
+    else if (file.size <= 0 || file.size > SRT_LIMIT) draft.error = errorText('invalid_srt');
+    else {
+      draft.srt = file;
+      draft.error = '';
+    }
+    render();
+    $('#pick-srt')?.focus({preventScroll: true});
+  }
+
   function sendFile(cfg) {
     return new Promise((resolve, reject) => {
       const xhr = new XMLHttpRequest();
       upload = {xhr, percent:0};
       xhr.open('POST', '/api/video/upload');
-      xhr.setRequestHeader('Content-Type','video/mp4');
+      // With an SRT, the body is multipart/form-data. The browser then sets Content-Type and the
+      // boundary. The backend requires the srt part before the video part.
+      let body = draft.file;
+      if (draft.srt) {
+        body = new FormData();
+        body.append('srt', draft.srt, draft.srt.name);
+        body.append('video', draft.file, draft.file.name);
+      } else xhr.setRequestHeader('Content-Type','video/mp4');
       xhr.setRequestHeader('X-Video-Mode',cfg.mode);
       xhr.setRequestHeader('X-Sample-Rate',String(draft.rate));
       if (cfg.mode === 'remote') xhr.setRequestHeader('X-Frame-Target',cfg.target);
@@ -117,7 +138,7 @@ export function videoController({state, render, load, route, message, showDialog
         ? resolve(xhr.response) : reject(Error(xhr.response?.error));
       xhr.onerror = () => reject(Error('failed'));
       xhr.onabort = () => reject(Error('cancelled'));
-      xhr.send(draft.file);
+      xhr.send(body);
     });
   }
 
@@ -133,6 +154,7 @@ export function videoController({state, render, load, route, message, showDialog
       const job = await pending;
       if (!example && draft.file) savePref('filename-' + job.id, draft.file.name);
       draft.file = null;
+      draft.srt = null;
       if (!state.catalog.jobs.some(j => j.id === job.id)) state.catalog.jobs.unshift(job);
       watch(job.id);
     } catch (err) {
@@ -193,7 +215,7 @@ export function videoController({state, render, load, route, message, showDialog
     if (view.mapping) view.mapping.points = [];
     // Preserve the active input while dragging, including its pointer capture.
     const next = document.createElement('template');
-    next.innerHTML = viewer(v, value, view.mapping);
+    next.innerHTML = viewer(v, value, view.mapping, state.data?.gsd);
     const range = $('#frame-index');
     const newRange = next.content.querySelector('#frame-index');
     range.value = String(value);
@@ -227,6 +249,7 @@ export function videoController({state, render, load, route, message, showDialog
   });
   content.addEventListener('change', ({target}) => {
     if (target.id === 'video-file' && target.files[0]) pick(target.files[0]);
+    if (target.id === 'srt-file' && target.files[0]) pickSrt(target.files[0]);
     if (target.id === 'sample-rate') draft.rate = Number(target.value);
     if (target.id === 'consent') $('#start-video').disabled = !draft.file || !target.checked;
     if (target.id === 'link-observations') change('link',{dataset:target.value || null});
@@ -273,6 +296,8 @@ export function videoController({state, render, load, route, message, showDialog
     if (!b) return;
     const d = b.dataset;
     if (b.id === 'pick-video') $('#video-file').click();
+    if (b.id === 'pick-srt') $('#srt-file').click();
+    if (b.id === 'clear-srt') { draft.srt = null; draft.error = ''; render(); }
     if (b.id === 'try-example') submit(true);
     if (b.id === 'start-video') submit(false);
     if (b.id === 'new-video') {

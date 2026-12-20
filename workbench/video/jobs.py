@@ -3,6 +3,7 @@ from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field
 import hashlib
 from importlib.util import find_spec
+from math import isfinite
 from pathlib import Path
 import secrets
 import shutil
@@ -16,12 +17,68 @@ from .. import reports
 from .detectors import MarkerDetector, Settings, VideoError
 from .gateway import RemoteDetector
 from .worker import LocalDetector
+from . import gsd
 from .media import example, inspect
-from .projection import Calibration, EXAMPLE_CALIBRATION, geometry
+from .projection import Calibration, EXAMPLE_CALIBRATION, geometry, geometry_v0
 
 MAX_UPLOAD = 4 * 1024**3
+SRT_LIMIT = 1024 * 1024
 MAX_JOBS = 8
 TERMINAL = {"complete", "cancelled", "failed"}
+
+
+def _srt_lines(data):
+    """Decode an optional SRT body. Only bounded UTF-8 text is accepted."""
+    if data is None:
+        return None
+    if not isinstance(data, bytes) or len(data) > SRT_LIMIT:
+        raise VideoError("invalid_srt")
+    try:
+        return data.decode("utf-8-sig").splitlines()
+    except UnicodeDecodeError as exc:
+        raise VideoError("invalid_srt") from exc
+
+
+def _point(value, info):
+    if not isinstance(value, list) or len(value) != 2:
+        raise ValueError
+    x, y = value
+    for number in (x, y):
+        if isinstance(number, bool) or not isinstance(number, (int, float)) or not isfinite(number):
+            raise ValueError
+    if not (0 <= x <= info["width"] and 0 <= y <= info["height"]):
+        raise ValueError
+    return (float(x), float(y))
+
+
+LANE_KEYS = ("travel_direction", "traffic", "divider_type")
+LANE_REQUIRED = frozenset(("frame", "line_a_px", "line_b_px"))
+LANE_FIELDS = LANE_REQUIRED | {"divider_px", *LANE_KEYS}
+
+
+def _manual(data, info, frames):
+    """Manual lane lines: two edge lines, each two [x, y] pixel endpoints on one sampled frame.
+    divider_px is optional: one line of two endpoints that marks the motor-vehicle side."""
+    frame = data["frame"]
+    if type(frame) is not int or not 0 <= frame < len(frames):
+        raise ValueError
+
+    def line(value):
+        if not isinstance(value, list) or len(value) != 2:
+            raise ValueError
+        return tuple(_point(point, info) for point in value)
+
+    divider = data.get("divider_px")
+    return dict(frame=frame, line_a_px=line(data["line_a_px"]), line_b_px=line(data["line_b_px"]),
+                divider_px=None if divider is None else line(divider))
+
+
+def _lane_settings(data):
+    """Direction assumptions and divider_type from a lane request. A bad value is invalid_lane_setting."""
+    try:
+        return gsd.lane_settings({key: data[key] for key in LANE_KEYS if key in data})
+    except ValueError as exc:
+        raise VideoError("invalid_lane_setting") from exc
 
 
 @dataclass
@@ -33,13 +90,18 @@ class Job:
     calibration: Calibration | None = None
     projection: dict | None = None
     linked: str | None = None
+    srt: list | None = None
+    assessed: dict | None = None
+    manual: dict | None = None
+    lane_settings: dict | None = None
+    v0: dict | None = None
 
     def overview(self, ctx):
         stats = reports._read_part(reports._cycling, ctx, self.linked) if self.linked else dict(status="unlinked")
         return dict(dataset=self.info["id"], demo=self.info["mode"] == "example",
                     video={**self.info, **self.result, "linked": self.linked,
                            "calibration": self.calibration.model_dump() if self.calibration else None},
-                    geometry=self.projection, cycling=stats)
+                    geometry=self.projection, cycling=stats, **self.v0)
 
     def agent(self, ctx, key, turn):
         if key == "cycling":
@@ -116,14 +178,21 @@ class Jobs:
                 raise VideoError("unknown_job")
             return (job.folder / f"{index}.jpg").read_bytes()
 
-    def submit(self, source=None, size=0, *, rate=2, mode="example", target=None):
+    def submit(self, source=None, size=0, *, rate=2, mode="example", target=None, srt=None, tail=b""):
         if not self.available:
             raise VideoError("missing_decoder")
+        lines = _srt_lines(srt)
         if source is None:
             if not self.demo or mode != "example":
                 raise VideoError("demo_only")
+            if lines is not None:
+                raise VideoError("invalid_srt")
         else:
-            if (mode != self.settings.mode or mode not in ("preview", "remote", "yolo")
+            # mode gsd runs the scale assessment without a detector, so it needs no model match.
+            if mode == "gsd":
+                if target is not None:
+                    raise VideoError("model_mismatch")
+            elif (mode != self.settings.mode or mode not in ("preview", "remote", "yolo")
                     or target != self.settings.target):
                 raise VideoError("model_mismatch")
             if not 0 < size <= MAX_UPLOAD:
@@ -137,12 +206,12 @@ class Jobs:
                 raise VideoError("job_limit")
             self.uploading = True
         try:
-            return self._receive(source, size, rate, mode)
+            return self._receive(source, size, rate, mode, lines, tail)
         finally:
             with self.lock:
                 self.uploading = False
 
-    def _receive(self, source, size, rate, mode):
+    def _receive(self, source, size, rate, mode, lines=None, tail=b""):
         key = "video-" + secrets.token_hex(12)
         folder = Path(self.storage.name) / key
         folder.mkdir(mode=0o700)
@@ -163,10 +232,13 @@ class Jobs:
                         digest.update(chunk)
                         clip.write(chunk)
                         remaining -= len(chunk)
+                if tail and source.read(len(tail)) != tail:
+                    raise VideoError("invalid_video")
                 clip.seek(0)
                 info = dict(id=key, mode=mode, sample_rate=rate, stage="queued",
-                            sha256=digest.hexdigest(), sampled=0, detections=0)
-                job = Job(info, folder)
+                            sha256=digest.hexdigest(), sampled=0, detections=0,
+                            srt=lines is not None)
+                job = Job(info, folder, srt=lines)
                 with self.lock:
                     self.jobs[key] = job
                     self.pool.submit(self._run, job, clip)
@@ -188,6 +260,7 @@ class Jobs:
         detector = None
         mode = job.info["mode"]
         error = None
+        assessed = None
         try:
             with clip:
                 if mode == "example":
@@ -201,9 +274,13 @@ class Jobs:
                     detector = RemoteDetector(self.settings)
                 update(stage="probe")
                 result = inspect(clip, job.folder, detector, job.info["sample_rate"], update, job.stop)
+                if job.srt is not None or mode == "gsd":
+                    update(stage="aggregate")
+                    assessed = gsd.assess_mp4(clip, result["frames"], job.srt)
             update(stage="aggregate")
             calibration = EXAMPLE_CALIBRATION if mode == "example" else None
             projection = geometry(job.info, result, calibration)
+            v0 = geometry_v0(job.info, result, assessed)
             cfg = detector if mode == "remote" else self.settings
             model = (dict(task=detector.task, sha256=detector.sha256, confidence=cfg.confidence,
                           image_size=cfg.image_size) if mode in ("remote", "yolo") else None)
@@ -213,6 +290,8 @@ class Jobs:
                 job.result = result
                 job.calibration = calibration
                 job.projection = projection
+                job.assessed = assessed
+                job.v0 = v0
                 update(stage="complete", model=model, count=len(result["candidates"]))
         except VideoError as exc:
             error = str(exc)
@@ -265,6 +344,12 @@ class Jobs:
                     projected = geometry(job.info, job.result, calibration)
                     job.projection, job.calibration = projected, calibration
                     return dict(status=projected["status"])
+                if path == "lane" and LANE_REQUIRED <= fields <= LANE_FIELDS:
+                    manual = _manual(data, job.info, job.result["frames"])
+                    settings = _lane_settings(data)
+                    v0 = geometry_v0(job.info, job.result, job.assessed, manual, settings)
+                    job.v0, job.manual, job.lane_settings = v0, manual, settings
+                    return dict(lane=v0["lane"], assumptions=v0["assumptions"])
                 if path == "review" and fields == {"candidate", "review"}:
                     review = data["review"]
                     if review not in ("confirmed", "pending", "dismissed"):
@@ -275,7 +360,9 @@ class Jobs:
                     updated = [dict(t, review=review) if t["id"] == data["candidate"] else t
                                for t in candidates]
                     result = dict(job.result, candidates=updated)
+                    v0 = geometry_v0(job.info, result, job.assessed, job.manual, job.lane_settings)
                     job.projection = geometry(job.info, result, job.calibration)
+                    job.v0 = v0
                     job.result = result
                     return dict(review=review)
             except (ValueError, ArithmeticError, GEOSException) as exc:

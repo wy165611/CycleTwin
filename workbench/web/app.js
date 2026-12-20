@@ -1,9 +1,9 @@
 import {$, esc, icon, num, empty, request, readPref, savePref} from './ui.js';
 import {samples, initialIndex, scene, readout, roadPanel, sectionTable, records} from './road.js';
-import {cyclingPanel, rankingPanel, weightEditor, contributions} from './analysis.js';
+import {cyclingPanel, rankingPanel, weightEditor, contributions, priorityV0Empty, priorityV0Panel, runPriorityV0} from './analysis.js';
 import {snapshot, printable} from './report.js';
 import {videoController, videoRequest} from './video-controller.js';
-import {modes, jobName} from './video.js';
+import {modes, jobName, videoHeading} from './video.js';
 import {inspectionPanel, projectWorkflow} from './inspection.js';
 
 const routes = new Map([
@@ -209,7 +209,9 @@ function render() {
   }
   const {geometry: g, cycling} = roadData();
   const demo = state.status.demo;
-  if (route() === 'inspection' || state.data?.video) {
+  if (route() === 'priority' && state.data?.video) {
+    content.innerHTML = videoHeading(state.data.video, false) + priorityV0Panel(state.data.video.id);
+  } else if (route() === 'inspection' || state.data?.video) {
     content.innerHTML = video.panel(route() === 'inspection' ? inspectionPanel(state.workflow, demo) : '');
   } else switch (route()) {
     case 'distress':
@@ -225,8 +227,8 @@ function render() {
     case 'priority':
       content.innerHTML = !demo ? `<section class="panel">${empty('养护排序仅供合成实验',
         '本地资料不参与计算。请用 --demo 模式单独启动工作台，再比较两种候选情景。')}</section>` :
-        !state.priority ? rankingPanel(null) :
-        `<div class="split">${rankingPanel(state.priority, true)}${weightEditor(state.priority)}</div>${contributions(state.priority)}`;
+        priorityV0Empty() + (!state.priority ? rankingPanel(null) :
+        `<div class="split">${rankingPanel(state.priority, true)}${weightEditor(state.priority)}</div>${contributions(state.priority)}`);
       break;
     default:
       if (!state.data) {
@@ -358,6 +360,7 @@ content.addEventListener('input', ({target}) => {
 
 content.addEventListener('submit', e => {
   if (e.target.id === 'weights') { e.preventDefault(); calculate(false); }
+  if (e.target.id === 'priority-v0') { e.preventDefault(); runPriorityV0(e.target); }
 });
 content.addEventListener('change', ({target}) => {
   if (target.id === 'report-file' && target.files[0]) {

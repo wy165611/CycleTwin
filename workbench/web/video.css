@@ -100,3 +100,16 @@
 @media screen and (min-width: 1101px) and (max-height: 940px) {
   #frame-overlay { max-height: clamp(290px, calc(100vh - 540px), 405px); }
 }
+
+.srt-row { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin-top: 12px; }
+.srt-row .muted { flex: 1 1 210px; font-size: .8125rem; }
+.scale-panel .hint { margin-top: 10px; }
+.scale-pairs { margin-top: 12px; }
+.scale-panel h3 { margin-top: 20px; }
+.scale-warnings { margin: 10px 0 0; padding-left: 18px; color: var(--muted); font-size: .875rem; line-height: 1.6; }
+.scale-panel .table-wrap { margin-top: 10px; }
+.measure-table { white-space: normal; }
+.measure-table th, .measure-table td { padding: 9px 12px 9px 0; vertical-align: top; }
+.proxy-mark { display: inline-block; font-size: .75rem; padding: 1px 6px; margin-right: 4px; border-radius: 4px; background: #eef2f7; color: var(--body); }
+.frame-scale { margin-top: 12px; border-top: 1px solid var(--line); padding-top: 12px; }
+.frame-scale .pair-list { margin-top: 0; }

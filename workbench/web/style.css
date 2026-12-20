@@ -500,3 +500,26 @@ body:has(dialog[open]), body.drawer-open { overflow: hidden; }
   .pair-list { padding-top: 5px; margin-top: 5px; }
   .pair-list > div { padding: 2px 0; }
 }
+
+/* Priority V0 panel (analysis.js). */
+.v0-form { margin-top: 15px; }
+.v0-group { border: 0; margin: 0; padding: 0; min-width: 0; }
+.v0-group + .v0-group { margin-top: 20px; }
+.v0-group legend { padding: 0; margin-bottom: 10px; font-size: .875rem; font-weight: 600; color: var(--ink); }
+.v0-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: 12px 14px; }
+.v0-field { display: flex; flex-direction: column; gap: 6px; min-width: 0; font-size: .8125rem; color: var(--muted); }
+.v0-field.wide { grid-column: 1 / -1; }
+.v0-field input, .v0-field select {
+  height: 38px; width: 100%; min-width: 0; padding: 6px 10px; border: 1px solid var(--line-strong);
+  border-radius: 8px; background: var(--paper); color: var(--ink); font-size: .875rem;
+}
+.v0-field input:hover, .v0-field select:hover { border-color: var(--blue); }
+.v0-form .hint { margin-top: 10px; }
+.v0-result h3 { margin-top: 22px; }
+.v0-result .notice { margin-top: 15px; }
+.v0-table td, .v0-table th { white-space: normal; vertical-align: top; }
+.v0-cell { line-height: 1.5; }
+.v0-method { display: grid; gap: 7px; }
+.v0-method > div { display: grid; gap: 1px; }
+.v0-method dd { font-weight: 550; overflow-wrap: anywhere; }
+.v0-list { margin: 0; padding-left: 1.2em; font-size: .8125rem; color: var(--body); }
