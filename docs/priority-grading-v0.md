@@ -58,10 +58,11 @@ CLI 为只读入口，拒绝非合成来源、重复 JSON 键、非法数值、�
 - $g_A = 2$ 若非高档且（$c < 2$ 或 $\rho \ge \frac{1}{4}$）；
 - $g_A = 1$ 若 $c \ge 2$ 且 $\rho < \frac{1}{4}$；无侵占直接取 $1$。
 
-记 $\Delta_W = \varepsilon_{\text{road}}$（`road_width_measured=True`）或 $0$；对达到最大净宽的自由段，左/右端点若贴道路边 `0` 或 `W` 则贡献 $\Delta_W$，若贴病害边则贡献 $\varepsilon_d = \max_i \varepsilon_i$，取最大端点误差和 $\Delta_c$：
+记 $\Delta_W = \varepsilon_{\text{road}}$（`road_width_measured=True`）或 $0$。对每个自由段 $i$（名义宽度 $c_i$），左、右端点若贴道路边则各计 $\Delta_W$，贴病害边则各计 $\varepsilon_d = \max_j \varepsilon_j$；该段误差 $e_i$ 是两端贡献之和。最宽自由段在误差范围内可能换成另一段，因此分别取所有自由段下界、上界的最大值：
 
-- 最坏角点：$G_{A,\max} = g_A(\max(0, c - \Delta_c);\; W + \Delta_W)$；
-- 最好角点：若 $c + \Delta_c \ge W - \Delta_W$ 则 $G_{A,\min} = 1$，否则 $G_{A,\min} = g_A(c + \Delta_c;\; W - \Delta_W)$；
+- $c_{\min}=\max_i\max(0,c_i-e_i)$，$c_{\max}=\max_i(c_i+e_i)$。整体区间可以不对称；`c_interval_m` 为判级使用的范围，`delta_c_m` 仅汇总两侧偏差的较大值。无侵占仍单独处理；完全占满时保留 $[0,2\varepsilon_d]$ 的原有约定。
+- 最坏角点：$G_{A,\max} = g_A(c_{\min};\;W+\Delta_W)$。
+- 最好角点：若 $c_{\max} \ge W-\Delta_W$ 则 $G_{A,\min}=1$，否则 $G_{A,\min} = g_A(c_{\max};\;W-\Delta_W)$。
 - 若 $G_{A,\min} < G_{A,\max}$，默认输出 **`HOLD`**（暂不定级）。
 
 ### 3.2 方法 B：零否定纯正单调合成算子与耦合不确定盒

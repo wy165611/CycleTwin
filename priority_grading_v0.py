@@ -358,43 +358,36 @@ def _exact_max_clear_from_section(section: Section) -> tuple[Fraction, Fraction,
     return w_exact, c_exact, rho_exact
 
 
-def _max_clear_endpoint_error(
+def _max_clear_bounds(
     free_m: tuple[tuple[float, float], ...],
     w_exact: Fraction,
-    c_exact: Fraction,
     delta_w: Fraction,
     eps_d: Fraction,
-) -> tuple[Fraction, list[str]]:
-    """Compute conservative endpoint error sum delta_c for the widest free interval(s).
+) -> tuple[Fraction, Fraction, list[str]]:
+    """Bound the maximum width over all nominal free spans, not just today's widest.
 
-    Each endpoint touching road boundary 0 or W carries ``delta_w`` (0 if road
-    width is from exact design drawings, ``road.scale.error_bound_m`` if field
-    measured); each endpoint touching a distress contour carries ``eps_d``.
+    Each span gets its own endpoint uncertainty: delta_w on a road edge, eps_d
+    on a distress edge. The extrema of their maximum are bounded by the maximum
+    of their lower bounds and the maximum of their upper bounds, even when the
+    two maxima come from different spans.
     """
     if not free_m:
-        # Fully blocked: no positive free span; treat as conservative 2 * eps_d
-        return 2 * eps_d, ["no_positive_free_span_used_2eps_d"]
-    best_delta = Fraction(0, 1)
-    basis_tags: set[str] = set()
+        # Preserve the existing conservative allowance for a fully blocked section.
+        return Fraction(0), 2 * eps_d, ["no_positive_free_span_used_2eps_d"]
+    bounds = []
     for low, high in free_m:
-        lo_ex = exact(low)
-        hi_ex = exact(high)
+        lo_ex, hi_ex = exact(low), exact(high)
         span = hi_ex - lo_ex
-        if abs(span - c_exact) <= ENDPOINT_SNAP_TOL:
-            touches_zero = abs(lo_ex) <= ENDPOINT_SNAP_TOL
-            touches_w = abs(w_exact - hi_ex) <= ENDPOINT_SNAP_TOL
-            e_left = delta_w if touches_zero else eps_d
-            e_right = delta_w if touches_w else eps_d
-            tag = (
-                ("road0" if touches_zero else "distress")
-                + "_"
-                + ("roadW" if touches_w else "distress")
-            )
-            basis_tags.add(tag)
-            cand = e_left + e_right
-            if cand > best_delta:
-                best_delta = cand
-    return best_delta, sorted(basis_tags)
+        touches_zero = abs(lo_ex) <= ENDPOINT_SNAP_TOL
+        touches_w = abs(w_exact - hi_ex) <= ENDPOINT_SNAP_TOL
+        error = (delta_w if touches_zero else eps_d) + (delta_w if touches_w else eps_d)
+        tag = ("road0" if touches_zero else "distress") + "_" + ("roadW" if touches_w else "distress")
+        bounds.append((max(Fraction(0), span - error), span + error, tag))
+
+    c_lo = max(lo for lo, _, _ in bounds)
+    c_hi = max(hi for _, hi, _ in bounds)
+    contributors = sorted({tag for lo, hi, tag in bounds if lo == c_lo or hi == c_hi})
+    return c_lo, c_hi, contributors
 
 
 def _depth_advisory(distresses: tuple[Distress, ...]) -> list[dict]:
@@ -515,11 +508,10 @@ def evaluate_method_a(
         g_min = 1
         g_max = 1
     else:
-        delta_c, endpoint_basis = _max_clear_endpoint_error(
-            section.free_m, w_exact, c_exact, delta_w, eps_d,
-        )
-        c_lo = max(Fraction(0, 1), c_exact - delta_c)
-        c_hi = c_exact + delta_c
+        c_lo, c_hi, endpoint_basis = _max_clear_bounds(section.free_m, w_exact, delta_w, eps_d)
+        # A single diagnostic radius still bounds both sides; use the actual,
+        # potentially asymmetric c_interval_m for the grade corners below.
+        delta_c = max(c_exact - c_lo, c_hi - c_exact)
         # Worst corner: minimum clear width c_lo, maximum road width w_hi
         g_max = method_a_point_grade(c_lo, w_hi, has_occupancy=True)
         # Best corner: maximum clear width c_hi, minimum road width w_lo

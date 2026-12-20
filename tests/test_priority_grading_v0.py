@@ -282,6 +282,45 @@ def test_revision4_2d_geometry_error_box_tightness_and_road_width_error():
         assert g_min_formula <= min(vals) <= max(vals) <= g_max_formula
 
 
+def test_runner_up_can_become_widest_with_endpoint_error(tmp_path):
+    road = _road(width=2.90, scale=SCALE_B)
+
+    def defects(pairs):
+        return tuple(_distress(lo, hi, scale=SCALE_B, distress_id=f"d{i}")
+                     for i, (lo, hi) in enumerate(pairs))
+
+    nominal = defects([(1.39, 1.44), (2.82, 2.90)])
+    perturbed = defects([(1.32, 1.35), (2.88, 2.90)])  # All movements <= 0.10 m.
+    # Exercise the offline CLI, including serialization of the asymmetric interval.
+    batch = json.loads(EXAMPLE.read_text())
+    row = batch["candidates"][0]
+    row.update(road=road.model_dump(mode="json"), station_m=4.0, road_width_measured=False,
+               distresses=[d.model_dump(mode="json") for d in nominal], observations=[])
+    batch["candidates"] = [row]
+    path = tmp_path / "competing-spans.json"
+    path.write_text(json.dumps(batch))
+    result = json.loads(_run_cli(path))["candidates"][0]["primary_parallel_view"]["method_a"]
+
+    assert result["nominal_grade"] == "HIGH"
+    assert result["grade"] == "HOLD"
+    assert result["grade_interval"] == ["MEDIUM", "HIGH"]
+    assert result["error_box_2d"]["c_interval_m"] == [1.29, 1.58]
+    assert result["error_box_2d"]["delta_c_m"] == 0.19
+    witness = evaluate_method_a(road, perturbed, 4.0, scenario_id="sc", road_width_measured=False)
+    assert witness["max_clear_m"] == 1.53
+    assert witness["nominal_grade"] == "MEDIUM"
+
+
+def test_uncompetitive_interior_span_does_not_widen_clearance_interval():
+    # Largest endpoint error (0.20 m) belongs to a tiny interior span, not the widest.
+    road = _road(width=2.9, scale=SCALE_B)
+    defects = (_distress(1.39, 2.51, scale=SCALE_B),
+               _distress(2.61, 2.90, scale=SCALE_B, distress_id="d2"))
+    result = evaluate_method_a(road, defects, 4.0, scenario_id="sc", road_width_measured=False)
+    assert result["grade"] == "HIGH"
+    assert result["error_box_2d"]["c_interval_m"] == [1.29, 1.49]
+
+
 def test_math_monotonicity_mece_and_coupled_box_tightness():
     # 1. Phi exhaustive 3^5=243 states, 7,776 comparable pairs
     states = list(itertools.product((0, 1, 2), (0, 1, 2), (0, 1, 2), (0, 1, 2), (1, 2, 3)))
