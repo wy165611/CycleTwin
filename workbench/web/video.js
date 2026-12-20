@@ -35,6 +35,7 @@ const errors = new Map(Object.entries({
   invalid_srt: 'SRT 字幕无法读取。请使用不超过 1 MiB 的 UTF-8 文本文件。',
   unknown_job: '任务已移除或服务已重启，请刷新后重新选择。',
   invalid_projection: '标定无效。请按顺序选择四个不同的角点，形成凸四边形，并检查尺度和误差界。',
+  invalid_lane_setting: '分界类型无效，请从下拉列表中重新选择。',
   cancelled: '已取消本次任务。',
 }));
 export const errorText = code => errors.get(code) || '任务未完成。请检查视频与工作台服务，重新尝试。';
@@ -65,7 +66,7 @@ const srtStatuses = {
   unsupported_structure: '块结构不受支持', unsupported_timing: '时间行不受支持',
   invalid_range_or_order: '时间范围或顺序有误',
 };
-const laneStatuses = {ok: '已识别', unavailable: '不可用'};
+const laneStatuses = {ok: '已识别', hold: '待复核', unavailable: '不可用'};
 const frameWarnings = {
   dzoom_missing_default_1: 'DZoom 缺失，按 1 计算。',
   rel_alt_unit_assumed_m: '相对高度未标单位，按米计。',
@@ -86,7 +87,16 @@ const reasonTexts = {
   no_cue_within_tolerance: '最近字幕超出匹配容差。',
   altitude_unusable: '相对高度不可用。',
   dzoom_unsupported: 'DZoom 不受支持。',
-  lane_module_missing: '车道模块未部署，车道几何无法计算。',
+  lane_not_detected: '画面中没有车道类检测，可手工标注左右边线。',
+  lane_contour_missing: '车道检测缺少轮廓，无法量测宽度。',
+  lane_geometry_invalid: '车道轮廓无效，无法量测宽度。',
+  lane_too_small: '车道区域过小，截面数量不足。',
+  lane_not_elongated: '车道区域不呈带状，无法确定行进方向。',
+  lane_fragmented: '车道检测分裂为多块，宽度可能偏差。',
+  lane_occluded: '车道存在遮挡、断开或空洞，宽度可能偏差。',
+  width_spread_high: '车道宽度沿长度变化较大。',
+  lines_not_overlapping: '两条手工边线在纵向上没有重叠。',
+  lines_cross: '两条手工边线相交，宽度无效。',
   manual_frame_uncalibrated: '所选手动车道帧没有可用换算。',
   no_projected_candidates: '参考帧内没有可投影到车道上的保留候选。',
   geometry_invalid: '几何情景未通过校验。',
@@ -97,6 +107,65 @@ const reasonList = codes => codes?.length
   ? [dom('ul', {class: 'scale-warnings'}, codes.map(code => dom('li', {}, reasonText(code))))] : [];
 const warningList = (codes, texts) => codes?.length
   ? [dom('ul', {class: 'scale-warnings'}, codes.map(code => dom('li', {}, texts[code] ?? code)))] : [];
+
+// Divider types are the V0 CrossingBoundary.boundary_type values in priority_grading_v0.py.
+export const dividerLabels = {
+  paint_line: '油漆标线', curb_edge: '路缘石边线', soft_bollard_line: '柔性隔离桩线',
+  unmarked_lane_edge: '无标线车道边缘', none_hard_barrier: '无（硬隔离，不可跨越）',
+  none_no_adjacent_motor_lane: '无（无相邻机动车道）',
+};
+const travelTexts = {travel_up: '图像上方', travel_down: '图像下方', travel_left: '图像左侧', travel_right: '图像右侧'};
+const trafficTexts = {right_hand: '右侧通行', left_hand: '左侧通行'};
+const motorTexts = {
+  lane_divider: '机动车侧由分界线判定', image_left: '机动车侧在图像左侧', image_right: '机动车侧在图像右侧',
+  image_up: '机动车侧在图像上方', image_down: '机动车侧在图像下方',
+};
+export const assumptionText = a => a
+  ? `方向假设：行进方向为${travelTexts[a.travel_direction] ?? '未知方向'}，${trafficTexts[a.traffic] ?? '通行方式未知'}；${motorTexts[a.motor_side] ?? '机动车侧未知'}。`
+  : '方向假设：未运行车道计算。';
+export const laneGroups = [['a', '左侧边线'], ['b', '右侧边线'], ['d', '分界线（可选）']];
+const laneOffset = {a: 0, b: 2, d: 4};  // endpoint numbers 1 to 6, in form order
+export const emptyLaneDraft = (target = 'a') => ({
+  target, type: '', lines: {a: [null, null], b: [null, null], d: [null, null]},
+});
+// Form values are strings. An empty or non-numeric pair is an empty endpoint.
+export const lanePointFrom = (x, y) => {
+  if (x == null || x === '' || y == null || y === '') return null;
+  const point = [Number(x), Number(y)];
+  return point.every(Number.isFinite) ? point : null;
+};
+// Fills the first empty endpoint of the target line. Returns false when that line already has two.
+export const addLanePoint = (draft, point) => {
+  const slots = draft.lines[draft.target];
+  const next = slots.indexOf(null);
+  if (next < 0) return false;
+  slots[next] = point;
+  return true;
+};
+const sameEnds = line => line[0][0] === line[1][0] && line[0][1] === line[1][1];
+// Body of POST /api/video/lane without id. Returns {error} or {fields}.
+export function laneFields(frame, draft, {width, height}) {
+  const {a, b, d} = draft.lines;
+  const divided = d.some(Boolean);
+  const lines = divided ? [a, b, d] : [a, b];
+  const complete = line => line.every(Boolean);
+  const inside = ([x, y]) => x >= 0 && y >= 0 && x <= width && y <= height;
+  let error = '';
+  if (!Number.isInteger(frame) || frame < 0) error = '请先选择一个抽样帧。';
+  else if (!complete(a) || !complete(b)) error = '左右边线各需要两个端点。';
+  else if (divided && !complete(d)) error = '分界线需要两个端点，或全部留空。';
+  else if (!lines.every(line => line.every(inside))) error = '端点需位于画面之内。';
+  else if (lines.some(sameEnds)) error = '同一条线的两个端点不能重合。';
+  else if (draft.type && !Object.hasOwn(dividerLabels, draft.type)) error = '分界类型无效，请重新选择。';
+  if (error) return {error};
+  const fields = {
+    frame, line_a_px: a.map(p => [...p]), line_b_px: b.map(p => [...p]), divider_type: draft.type || null,
+  };
+  if (divided) fields.divider_px = d.map(p => [...p]);
+  return {fields};
+}
+const laneErrors = {invalid_request: '车道端点无效。请确认每条线的两个端点不同且位于画面内，两条边线大致同向。'};
+export const laneErrorText = code => Object.hasOwn(laneErrors, code) ? laneErrors[code] : errorText(code);
 
 function measureFacts(gsd, id) {
   const m = gsd?.reference?.detections?.find(d => d.id === id);
@@ -130,7 +199,7 @@ function srtRow(valid, srt) {
   ]));
 }
 
-function scalePanel(v, {gsd, lane = {}, scenario = null}) {
+function scalePanel(v, {gsd, lane = {}, scenario = null, assumptions = null, manual = false}) {
   if (!gsd) return null;
   const ref = gsd.reference;
   const frame = ref ? gsd.frames[ref.frame] ?? {} : {};
@@ -159,11 +228,19 @@ function scalePanel(v, {gsd, lane = {}, scenario = null}) {
     dom('h3', {}, '车道'),
     dom('dl', {class: 'pair-list scale-pairs'}, [
       pair('状态', laneStatuses[lane.status] ?? `未通过（${lane.status ?? '未知'}）`),
+      pair('分界类型', dividerLabels[lane.divider_type] ?? '未声明'),
       pair('分隔线 d', metres(lane.divider_d_m)),
       pair('宽度 / 长度', `${metres(lane.width_m)} / ${metres(lane.length_m)}`),
       pair('误差界', metres(lane.error_m, 2, '±')),
     ]),
     ...reasonList(lane.reasons),
+    dom('p', {class: 'muted'}, assumptionText(assumptions)),
+    manual && v.mode !== 'preview'
+      ? dom('div', {class: 'toolbar'}, [
+        dom('button', {id: 'start-lane', type: 'button', class: 'secondary'}, lane.source === 'manual' ? '重画车道' : '手工标注车道'),
+        lane.source === 'manual' ? dom('button', {id: 'clear-lane', type: 'button', class: 'text-button'}, '清除手工车道') : null,
+      ])
+      : null,
     dom('h3', {}, '几何情景'),
     dom('dl', {class: 'pair-list scale-pairs'}, [
       pair('状态', ok ? '已生成' : '待定'),
@@ -257,7 +334,18 @@ export function historyPanel(cfg, current) {
   </section>`;
 }
 
-function overlay(video, frame, points) {
+const laneColour = {a: '#92ffde', b: '#8ab4ff', d: '#ffac54'};
+function laneMarkup(draft, factor) {
+  return Object.keys(laneColour).map(group => {
+    const colour = laneColour[group];
+    const points = draft.lines[group].filter(Boolean);
+    const edge = points.length > 1 ? `<polyline points="${points.join(' ')}" stroke="${colour}" fill="none" stroke-width="${factor*2}"${group === 'd' ? ' stroke-dasharray="8 6"' : ''}/>` : '';
+    const ends = draft.lines[group].map((p, k) => p ? `<g transform="translate(${p[0]} ${p[1]}) scale(${factor})">
+      <circle r="12" stroke="#122960" stroke-width="2" fill="${colour}"/><text y="5" text-anchor="middle" fill="#122960" font-size="15">${laneOffset[group] + k + 1}</text></g>` : '').join('');
+    return edge + ends;
+  }).join('');
+}
+function overlay(video, frame, points, lanes = null) {
   const excluded = new Set(video.candidates.filter(t => t.review === 'dismissed').map(t => t.id));
   const factor = video.width / (matchMedia('(max-width: 550px)').matches ? 520 : 800);
   const hits = frame.detections.map(d => {
@@ -278,7 +366,7 @@ function overlay(video, frame, points) {
       <circle r="12" stroke="#122960" stroke-width="2" fill="#92ffde"/><text y="5" text-anchor="middle" fill="#122960" font-size="15">${i+1}</text></g>`).join('')}` : '';
   return `<svg id="frame-overlay" viewBox="0 0 ${video.width} ${video.height}" role="img" aria-label="${frame.detections.length} 个检测标记">
     <image href="/api/video/frame/${video.id}/${video.frames.indexOf(frame)}.jpg" width="${video.width}" height="${video.height}" preserveAspectRatio="none"/>
-    ${hits}${markers}</svg>`;
+    ${hits}${markers}${lanes ? laneMarkup(lanes, factor) : ''}</svg>`;
 }
 
 function timeline(video, index) {
@@ -325,7 +413,7 @@ function hitList(v, frame, row) {
   </aside>`;
 }
 
-export function viewer(v, index, calibrating = null, gsd = null) {
+export function viewer(v, index, calibrating = null, gsd = null, laning = null) {
   const frame = v.frames[index];
   return `<section class="panel video-viewer" id="video-viewer">
     <div class="frame-side">
@@ -333,10 +421,10 @@ export function viewer(v, index, calibrating = null, gsd = null) {
         <h2>巡检影像 · ${stamp(frame.time_s)}</h2>
         <p class="muted">${v.width} × ${v.height} px · 原视频第 ${frame.index + 1} 帧</p>
       </div><span class="tag neutral">${index+1} / ${v.sampled} 帧</span></div>
-      <div class="frame-stage ${calibrating ? 'mapping' : ''}">${overlay(v, frame, calibrating?.points)}</div>
+      <div class="frame-stage ${calibrating ? 'mapping' : ''}${laning ? ' laning' : ''}">${overlay(v, frame, calibrating?.points, laning)}</div>
       ${timeline(v, index)}
     </div>
-    ${calibrating ? calibrationForm(calibrating) : hitList(v, frame, gsd?.frames?.[index])}
+    ${calibrating ? calibrationForm(calibrating) : laning ? laneForm(laning) : hitList(v, frame, gsd?.frames?.[index])}
   </section>`;
 }
 
@@ -353,6 +441,25 @@ function calibrationForm(draft) {
       `<label class="setting-head">${label}<input name="${key}" required ${key === 'reference' ? 'type="text" maxlength="64" pattern="\\S+"' : 'type="number" min="0.000001" step="any"'} value="${esc(draft[key])}"></label>`).join('')}
     <button class="primary" type="submit">计算本帧断面</button>
     <p class="warning-text" role="alert" id="map-error"></p>
+  </form>`;
+}
+
+function laneForm(draft) {
+  return `<form class="video-settings calibration lane-form" id="lane-form">
+    ${title('手工车道标注', '<button type="button" class="text-button" id="cancel-lane">取消</button>')}
+    <p class="muted">图像上方为行进方向，右侧通行。选择写入目标后在画面上点击端点，也可直接输入像素坐标。分界线可留空。换帧会清空未提交的端点。</p>
+    <label class="setting-head" for="lane-target">写入目标
+      <select id="lane-target" name="target" class="video-select">${laneGroups.map(([g, text]) =>
+        `<option value="${g}"${selected(draft.target, g)}>${text}</option>`).join('')}</select></label>
+    ${laneGroups.map(([g, text]) => [0, 1].map(k => `<div class="point-fields"><span>${laneOffset[g] + k + 1} · ${text}端点 ${k + 1}</span>
+      ${['x', 'y'].map((axis, n) => `<input aria-label="${text}端点 ${k + 1} ${axis}" type="number" min="0" step="any" placeholder="${axis}"
+        name="${g}${k}${axis}" value="${draft.lines[g][k]?.[n] ?? ''}">`).join('')}</div>`).join('')).join('')}
+    <label class="setting-head" for="lane-type">分界类型
+      <select id="lane-type" name="type" class="video-select"><option value="">未声明</option>${Object.entries(dividerLabels).map(([value, text]) =>
+        `<option value="${value}"${selected(draft.type, value)}>${text}</option>`).join('')}</select></label>
+    <div class="toolbar"><button id="reset-lane" class="text-button" type="button">清空端点</button></div>
+    <button class="primary" type="submit">计算车道</button>
+    <p class="warning-text" role="alert" id="lane-error"></p>
   </form>`;
 }
 
@@ -466,13 +573,13 @@ function maintenance(v, geometry, stats) {
 }
 
 export function videoPage(state, route, view) {
-  const {video: v, geometry: g, cycling, gsd, lane, geometry_v0: scenario} = state.data;
+  const {video: v, geometry: g, cycling, gsd, lane, geometry_v0: scenario, assumptions} = state.data;
   const heading = videoHeading(v, route === 'inspection');
   const scale = () => {
-    const node = scalePanel(v, {gsd, lane, scenario});
+    const node = scalePanel(v, {gsd, lane, scenario, assumptions, manual: route === 'inspection' && !view.lane});
     return node ? html(node) : '';
   };
-  if (route === 'inspection') return heading + viewer(v, view.frame, null, gsd) + scale() + historyPanel(state.catalog, v.id);
+  if (route === 'inspection') return heading + viewer(v, view.frame, null, gsd, view.lane) + scale() + historyPanel(state.catalog, v.id);
   if (route === 'distress') return heading + archive(v, view.page, view.query, gsd);
   if (route === 'cycling') return heading + observations(v, state.status) +
     (v.linked ? cyclingPanel(cycling, false, true) : '');

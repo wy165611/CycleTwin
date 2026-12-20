@@ -33,7 +33,7 @@
 .drop-target span { color: var(--muted); font-size: .84375rem; }
 .drop-target:hover:not(:disabled), .drop-target.dragging { background: var(--soft); border-color: var(--blue); }
 .drop-target:active:not(:disabled) { background: var(--soft); border-style: solid; }
-#video-error:not(:empty), #map-error:not(:empty) { margin-top: 8px; font-size: .875rem; }
+#video-error:not(:empty), #map-error:not(:empty), #lane-error:not(:empty) { margin-top: 8px; font-size: .875rem; }
 #video-progress progress { accent-color: var(--blue); margin: 12px 0 8px; height: 10px; width: 100%; }
 .stage-list {
   display: flex; flex-wrap: wrap; gap: 12px 30px; margin: 17px 0 0; padding: 16px 0 0; list-style: none;
@@ -51,7 +51,7 @@
 .frame-side { display: flex; flex-direction: column; }
 .frame-stage { background: #192434; flex: 1; display: grid; align-items: center; }
 #frame-overlay { width: 100%; display: block; max-height: 490px; }
-.mapping #frame-overlay { cursor: crosshair; }
+.mapping #frame-overlay, .laning #frame-overlay { cursor: crosshair; }
 .frame-timeline { padding: 13px var(--inset); display: flex; align-items: center; gap: 12px; }
 .timeline-center { flex: 1; min-width: 0; }
 .timeline-center svg { height: 24px; width: 100%; display: block; }
@@ -72,6 +72,7 @@
 .calibration .setting-head input { width: 46%; }
 .point-fields span { flex: 1 0 85px; }
 .point-fields input { min-width: 0; width: 30%; padding-inline: 6px; }
+.lane-form .point-fields span { flex: 1 1 100px; }
 .calibration .primary { margin-top: 7px; }
 .video-record .facts { margin-top: 0; padding-top: 12px; }
 .video-record .facts dd { overflow-wrap: anywhere; }

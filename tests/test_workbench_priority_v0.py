@@ -8,6 +8,7 @@ from __future__ import annotations
 import copy
 from io import BytesIO
 import json
+from math import cos, pi, sin
 from pathlib import Path
 import subprocess
 import sys
@@ -473,7 +474,6 @@ def test_v0_route_rejects_bad_payloads_with_422_and_names_the_field(api, body, e
     (b"[]", None),
     (b"", "0"),
     (b'{"geometry_v0": {}, "geometry_v0": {}}', None),
-    (b"{" + b" " * 8200 + b"}", None),
     (json.dumps(_v0_body(exposure=dict(EXPOSURE, duration_s=float("nan")))).encode(), None),
 ])
 def test_v0_route_rejects_malformed_bodies_with_422(api, raw, content_length):
@@ -571,9 +571,58 @@ def test_station_search_budget_rejects_oversized_spans_before_building_stations(
     assert evaluate_priority_v0(_two_defects(), LANE, EXPOSURE)["status"] == "ok"
 
 
+def test_total_vertex_limit_holds_before_any_station_search(monkeypatch):
+    import workbench.priority_v0 as module
+
+    def no_search(*args, **kwargs):
+        raise AssertionError("station search entered")
+
+    monkeypatch.setattr(module, "station_budget", no_search)
+    count = module.MAX_TOTAL_VERTICES // 500 + 1
+    geometry = _geometry(*(_defect(f"D{i:04d}", _circle(float(i))) for i in range(1, count + 1)))
+    result = evaluate_priority_v0(geometry, LANE, EXPOSURE)
+    assert result["status"] == "hold" and result["hold_reasons"] == ["vertex_limit_exceeded"]
+    assert result["defects"] == [] and result["scenario_id"] == "wb-f1"
+
+
 def test_v0_route_rejects_oversized_station_search_with_422(api):
     huge = _geometry(_defect("D0001", [[0.0, 0.0], [1e9, 0.0], [1e9, 2.0], [0.0, 2.0]]))
     huge["road"] = _road(1e9)
     status, result = _post(api, "/api/priority/v0", _v0_body(geometry_v0=huge))
     assert status == 422
     assert any("station search needs more than" in line for line in result["detail"])
+
+
+OTHER_BODY_LIMIT = 8192
+
+
+def _circle(s_m, d_m=1.0, radius=0.3, vertices=500):
+    """Convex contour. 500 vertices is under MAX_VERTICES (512) in workbench/video/detectors.py."""
+    return [[round(s_m + radius * cos(2 * pi * k / vertices), 6),
+             round(d_m + radius * sin(2 * pi * k / vertices), 6)] for k in range(vertices)]
+
+
+def test_v0_route_accepts_about_100_kb_of_geometry(api):
+    geometry = _geometry(*(_defect(f"D{i:04d}", _circle(float(i), vertices=222)) for i in range(1, 10)))
+    raw = json.dumps(_v0_body(geometry_v0=geometry)).encode("utf-8")
+    assert OTHER_BODY_LIMIT < len(raw) <= 120_000
+    status, result = _post(api, "/api/priority/v0", raw=raw)
+    assert status == 200, result
+    assert result["status"] == "ok" and len(result["defects"]) == 9
+
+
+def test_v0_route_refuses_a_body_over_2_mib_with_422(api):
+    raw = b"{" + b" " * (2 * 1024 * 1024) + b"}"
+    assert _post(api, "/api/priority/v0", raw=raw) == (422, {"error": "invalid_request"})
+
+
+def test_v0_route_refuses_a_declared_length_over_2_mib_before_reading(api):
+    declared = str(2 * 1024 * 1024 + 1)
+    assert _post(api, "/api/priority/v0", raw=b"{}", content_length=declared) == (
+        422, {"error": "invalid_request"})
+
+
+@pytest.mark.parametrize("path", ["/api/overview", "/api/priority", "/api/inspection"])
+def test_other_routes_keep_the_8192_byte_limit(api, path):
+    raw = b"{" + b" " * 8200 + b"}"
+    assert _post(api, path, raw=raw, demo=True) == (400, {"error": "invalid_request"})

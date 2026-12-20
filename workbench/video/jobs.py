@@ -344,6 +344,12 @@ class Jobs:
                     projected = geometry(job.info, job.result, calibration)
                     job.projection, job.calibration = projected, calibration
                     return dict(status=projected["status"])
+                if path == "lane" and fields == {"clear"} and data["clear"] is True:
+                    # Back to the model result, with the direction settings at their defaults.
+                    v0 = geometry_v0(job.info, job.result, job.assessed)
+                    job.v0, job.manual, job.lane_settings = v0, None, None
+                    return dict(lane=v0["lane"], assumptions=v0["assumptions"])
+                # A manual lane replaces any earlier manual lane, whatever its status.
                 if path == "lane" and LANE_REQUIRED <= fields <= LANE_FIELDS:
                     manual = _manual(data, job.info, job.result["frames"])
                     settings = _lane_settings(data)

@@ -26,6 +26,9 @@ ASSETS = {
 }
 PRIORITY_V0 = "/api/priority/v0"
 ACTIONS = ("/api/overview", "/api/priority", "/api/inspection", PRIORITY_V0)
+# Request body limits in bytes. Only the v0 route takes geometry contours, so only it is raised.
+BODY_LIMIT = 8192
+PRIORITY_V0_BODY_LIMIT = 2 * 1024 * 1024
 
 
 class Server(ThreadingHTTPServer):
@@ -46,10 +49,12 @@ class Server(ThreadingHTTPServer):
 
 def handle_post(handler, ctx, demo):
     # Every invalid request to the v0 priority route is a 422. The other routes keep 400.
-    invalid = 422 if handler.path == PRIORITY_V0 else 400
+    v0 = handler.path == PRIORITY_V0
+    invalid = 422 if v0 else 400
+    limit = PRIORITY_V0_BODY_LIMIT if v0 else BODY_LIMIT
     try:
         size = int(handler.headers.get("Content-Length", "0"))
-        if not 0 < size <= 8192:
+        if not 0 < size <= limit:
             raise ValueError
         body = json.loads(handler.rfile.read(size), object_pairs_hook=unique_keys)
         if not isinstance(body, dict):

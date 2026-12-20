@@ -1,5 +1,5 @@
 import {$, readPref, savePref} from './ui.js';
-import {errorText, terminal, uploadPanel, progressPanel, historyPanel, videoPage, viewer} from './video.js';
+import {errorText, laneErrorText, terminal, uploadPanel, progressPanel, historyPanel, videoPage, viewer, addLanePoint, emptyLaneDraft, laneFields, laneGroups, lanePointFrom} from './video.js';
 
 // Matches the backend SRT_LIMIT. Larger files are refused before the upload starts.
 const SRT_LIMIT = 1024 * 1024;
@@ -14,7 +14,7 @@ export async function videoRequest(action, data = {}) {
 }
 
 export function videoController({state, render, load, route, message, showDialog, refreshChoices}) {
-  const view = {id: null, frame: 0, page: 0, query: '', mapping: null};
+  const view = {id: null, frame: 0, page: 0, query: '', mapping: null, lane: null};
   const draft = {file: null, srt: null, rate: 2, error: '', open: false};
   const content = $('#content');
   const current = () => state.data?.video;
@@ -24,7 +24,7 @@ export function videoController({state, render, load, route, message, showDialog
     const v = current();
     if (view.id !== v?.id) {
       const saved = v ? Number(readPref('frame-' + v.id, '-1')) : -1;
-      Object.assign(view, {id:v?.id, page:0, query:'', mapping:null,
+      Object.assign(view, {id:v?.id, page:0, query:'', mapping:null, lane:null,
         frame: v?.frames[saved] ? saved : v?.calibration?.frame ?? v?.candidates[0]?.best ?? 0});
       draft.open = false;
     }
@@ -35,6 +35,7 @@ export function videoController({state, render, load, route, message, showDialog
 
   function panel(legacy) {
     if (route() !== 'sections') view.mapping = null;
+    if (route() !== 'inspection') view.lane = null;
     if (route() !== 'inspection') return videoPage(state, route(), view);
     const cfg = state.catalog;
     if (!cfg) return '<section class="panel content-panel">视频服务未连接，请刷新后重试。</section>' + legacy;
@@ -184,6 +185,7 @@ export function videoController({state, render, load, route, message, showDialog
         savePref('station', '-1');
       }
       if (action === 'review') savePref('station', '-1');
+      if (action === 'lane' && result.lane.status === 'ok') view.lane = null;
       const y = window.scrollY;
       await load(id, true);
       if (action === 'review') {
@@ -193,13 +195,16 @@ export function videoController({state, render, load, route, message, showDialog
         message('复核状态已更新。');
       }
       if (action === 'link') message(result.linked ? '已关联授权观测。' : '已解除关联。');
+      if (action === 'lane' && fields.clear) message(result.lane.status === 'ok' ? '已清除手工车道，回到模型车道结果。' : '已清除手工车道，模型没有可用的车道结果。');
+      else if (action === 'lane') message(result.lane.status === 'ok' ? '手工车道已计算。' : '手工车道未通过，请查看车道原因后调整端点。');
       if (action === 'calibrate') {
         message(fields.calibration ? '单帧标定已更新。' : '已清除标定。');
         window.scrollTo(0,0);
       } else window.scrollTo(0,y);
     } catch (err) {
-      const text = errorText(err.message);
-      if ($('#map-error')) $('#map-error').textContent = text;
+      const text = action === 'lane' ? laneErrorText(err.message) : errorText(err.message);
+      const box = $('#map-error') || $('#lane-error');
+      if (box) box.textContent = text;
       else message(text);
       if ($('#link-observations')) $('#link-observations').value = current()?.linked || '';
     } finally {
@@ -213,9 +218,10 @@ export function videoController({state, render, load, route, message, showDialog
     view.frame = value;
     savePref('frame-'+v.id, String(value));
     if (view.mapping) view.mapping.points = [];
+    if (view.lane) view.lane.lines = emptyLaneDraft().lines;
     // Preserve the active input while dragging, including its pointer capture.
     const next = document.createElement('template');
-    next.innerHTML = viewer(v, value, view.mapping, state.data?.gsd);
+    next.innerHTML = viewer(v, value, view.mapping, state.data?.gsd, view.lane);
     const range = $('#frame-index');
     const newRange = next.content.querySelector('#frame-index');
     range.value = String(value);
@@ -236,6 +242,35 @@ export function videoController({state, render, load, route, message, showDialog
     render();
   }
 
+  // Reads the lane form into view.lane, which keeps the draft until the request succeeds.
+  function syncLane() {
+    const form = new FormData($('#lane-form'));
+    const draft = view.lane;
+    draft.target = form.get('target') || 'a';
+    draft.type = form.get('type') || '';
+    for (const [group] of laneGroups) {
+      for (let k = 0; k < 2; k++) {
+        draft.lines[group][k] = lanePointFrom(form.get(`${group}${k}x`), form.get(`${group}${k}y`));
+      }
+    }
+  }
+  function refreshLaneStage() {
+    const next = document.createElement('template');
+    next.innerHTML = viewer(current(), view.frame, null, state.data?.gsd, view.lane);
+    $('.frame-stage').replaceWith(next.content.querySelector('.frame-stage'));
+  }
+  function lanePoint(event) {
+    const svg = $('#frame-overlay');
+    const p = new DOMPoint(event.clientX, event.clientY).matrixTransform(svg.getScreenCTM().inverse());
+    const v = current();
+    if (p.x < 0 || p.y < 0 || p.x > v.width || p.y > v.height) return;
+    if (!addLanePoint(view.lane, [+p.x.toFixed(2), +p.y.toFixed(2)])) {
+      message('当前目标已有两个端点，请切换写入目标或清空端点。');
+      return;
+    }
+    render();
+  }
+
   content.addEventListener('dragover', e => {
     if (!e.target.closest('#pick-video')) return;
     e.preventDefault();
@@ -248,6 +283,7 @@ export function videoController({state, render, load, route, message, showDialog
     if (!$('#pick-video').disabled) pick(e.dataTransfer.files.length === 1 ? e.dataTransfer.files[0] : null);
   });
   content.addEventListener('change', ({target}) => {
+    if (target.closest('#lane-form')) syncLane();
     if (target.id === 'video-file' && target.files[0]) pick(target.files[0]);
     if (target.id === 'srt-file' && target.files[0]) pickSrt(target.files[0]);
     if (target.id === 'sample-rate') draft.rate = Number(target.value);
@@ -282,8 +318,20 @@ export function videoController({state, render, load, route, message, showDialog
       next.innerHTML = viewer(current(), view.frame, view.mapping);
       $('.frame-stage').replaceWith(next.content.querySelector('.frame-stage'));
     }
+    if (target.closest('#lane-form')) {
+      syncLane();
+      refreshLaneStage();
+    }
   });
   content.addEventListener('submit', event => {
+    if (event.target.id === 'lane-form') {
+      event.preventDefault();
+      syncLane();
+      const {fields, error} = laneFields(view.frame, view.lane, current());
+      if (error) $('#lane-error').textContent = error;
+      else change('lane', fields);
+      return;
+    }
     if (event.target.id !== 'calibration-form') return;
     event.preventDefault();
     const {points,reference,length_m,width_m,error_m} = view.mapping;
@@ -292,6 +340,7 @@ export function videoController({state, render, load, route, message, showDialog
   });
   content.addEventListener('click', async e => {
     if (e.target.closest('.mapping #frame-overlay')) return point(e);
+    if (e.target.closest('.laning #frame-overlay')) return lanePoint(e);
     const b = e.target.closest('button');
     if (!b) return;
     const d = b.dataset;
@@ -341,6 +390,10 @@ export function videoController({state, render, load, route, message, showDialog
       render();
     }
     if (b.id === 'cancel-map') { view.mapping = null; render(); }
+    if (b.id === 'start-lane') { view.lane = emptyLaneDraft(); render(); }
+    if (b.id === 'cancel-lane') { view.lane = null; render(); }
+    if (b.id === 'clear-lane') change('lane', {clear: true});
+    if (b.id === 'reset-lane') { view.lane.lines = emptyLaneDraft().lines; render(); }
     if (b.id === 'reset-points') { view.mapping.points = []; render(); }
     if (b.id === 'clear-map') change('calibrate', {calibration:null});
   });

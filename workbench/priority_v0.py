@@ -39,6 +39,8 @@ Assumptions (to confirm before relying on the output):
    ``gsd_reference`` for display. It does not change any grade.
 11. The station search is capped at MAX_STATION_EVALUATIONS cross-section calls per
    request. A longer road or defect span raises ValueError, which the API returns as 422.
+12. A scenario whose defect contours hold more than MAX_TOTAL_VERTICES vertices in total
+   returns status "hold" with the reason ``vertex_limit_exceeded``. No station search runs.
 
 Inputs are validated strictly. Malformed or inconsistent input raises ValueError
 (pydantic's ValidationError is a ValueError subclass). Messages name the section
@@ -83,6 +85,8 @@ _TIE_DIGITS = 12  # loss ratios equal to this many decimals count as a tie
 # Workbench limit, not a V0 rule. One cross-section call takes about 0.21 ms on the DSW
 # instance, so this cap bounds one request to a few seconds of station search.
 MAX_STATION_EVALUATIONS = 20000
+# Workbench limit on the vertices of all defect contours in one request, summed over defects.
+MAX_TOTAL_VERTICES = 2000
 
 
 class GeometryHold(Contract):
@@ -410,6 +414,8 @@ def evaluate_priority_v0(
         raise ValueError("lane.status must be ok when geometry_v0 is a scenario")
     if not geometry.distresses:
         return _scenario_hold(["no_defects_in_scenario"], geometry.scenario_id)
+    if sum(len(d.contour) for d in geometry.distresses) > MAX_TOTAL_VERTICES:
+        return _scenario_hold(["vertex_limit_exceeded"], geometry.scenario_id)
     if station_budget(geometry.road, geometry.distresses) > MAX_STATION_EVALUATIONS:
         raise ValueError(
             f"station search needs more than {MAX_STATION_EVALUATIONS} cross-section "

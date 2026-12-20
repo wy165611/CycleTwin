@@ -119,11 +119,12 @@ def _number(value):
     return None if value is None else float(value)
 
 
-def _lane_view(status, reasons, geo=None, divider_type=None):
+def _lane_view(status, reasons, source, geo=None, divider_type=None):
+    """source is manual for a lane from a manual request, otherwise model."""
     return dict(status=status, divider_d_m=_number(getattr(geo, "divider_d_m", None)),
                 reasons=list(reasons), width_m=_number(getattr(geo, "width_m", None)),
                 length_m=_number(getattr(geo, "length_m", None)),
-                error_m=_number(getattr(geo, "error_m", None)), divider_type=divider_type)
+                error_m=_number(getattr(geo, "error_m", None)), divider_type=divider_type, source=source)
 
 
 def _gsd_view(assessed, reference=None):
@@ -216,10 +217,11 @@ def geometry_v0(info, result, assessed, manual=None, settings=None):
     """
     settings = lane_settings() if settings is None else settings
     divider = settings["divider_type"]
+    source = "manual" if manual is not None else "model"
     excluded = {t["id"] for t in result["candidates"] if t["review"] == "dismissed"}
     index, reasons = _reference(assessed, result, excluded, manual)
     if index is None:
-        return _hold(reasons, _lane_view("unavailable", reasons, divider_type=divider), _gsd_view(assessed))
+        return _hold(reasons, _lane_view("unavailable", reasons, source, divider_type=divider), _gsd_view(assessed))
     frame, row = result["frames"][index], assessed["frames"][index]
     live = [item for item in frame["detections"] if not is_lane(item) and item["id"] not in excluded]
     reference = dict(frame=index, time_s=frame["time_s"], frame_id=f'{info["id"]}-f{frame["index"]}',
@@ -231,12 +233,12 @@ def geometry_v0(info, result, assessed, manual=None, settings=None):
         geo = measure_lane(items, row, assessed["altitude_error_m"],
                            (info["width"], info["height"]), manual, settings)
     except (ValueError, ArithmeticError, GEOSException):
-        return _hold(["lane_failed"], _lane_view("unavailable", ["lane_failed"], divider_type=divider),
+        return _hold(["lane_failed"], _lane_view("unavailable", ["lane_failed"], source, divider_type=divider),
                      gsd, assumptions)
     if geo.status != "ok":
         reasons = list(geo.reasons) or [f"lane_{geo.status}"]
-        return _hold(reasons, _lane_view(geo.status, reasons, geo, divider), gsd, assumptions)
-    lane_view = _lane_view("ok", list(geo.reasons), geo, divider)
+        return _hold(reasons, _lane_view(geo.status, reasons, source, geo, divider), gsd, assumptions)
+    lane_view = _lane_view("ok", list(geo.reasons), source, geo, divider)
     try:
         scenario = _scenario(info, frame, row, geo, live)
     except (ValueError, TypeError, ArithmeticError, GEOSException):

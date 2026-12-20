@@ -167,7 +167,7 @@ const separations = ['hard_physical', 'non_physical_or_crossable', 'unknown'];
 const decimal = /^(\d+(\.\d*)?|\.\d+)$/;
 const whole = /^\d+$/;
 const jobId = /^video-[a-f0-9]{24}$/;
-const requestLimit = 8192; // Bytes. The server rejects larger bodies with 422 and no detail.
+const requestLimit = 2 * 1024 * 1024; // Bytes. The server rejects larger bodies of this route with 422 and no detail.
 const videoErrors = new Map([
   [404, '视频任务已不存在，请重新选择任务。'],
   [409, '视频任务尚未完成，请等待处理结束。'],

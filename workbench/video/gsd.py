@@ -183,7 +183,8 @@ def _measure(item, gsd_m=None, altitude_m=None, altitude_error_m=None):
     if gsd_m is not None:
         row.update(area_m2=shape["area_px2"] * gsd_m ** 2, long_m=shape["long_px"] * gsd_m,
                    short_m=shape["short_px"] * gsd_m)
-        row["long_error_bound_m"] = gsd_m * (EDGE_PX + shape["long_px"] * altitude_error_m / altitude_m)
+        # Two ends of the length, each EDGE_PX px, plus the altitude term over the length.
+        row["long_error_bound_m"] = gsd_m * (2 * EDGE_PX + shape["long_px"] * altitude_error_m / altitude_m)
     return row
 
 
@@ -214,8 +215,8 @@ def _frame(sample, srt, starts, width_px, height_px, hfov_deg, altitude_error_m,
     if cue["altitude_unit_assumed"]:
         row["warnings"].append("rel_alt_unit_assumed_m")
     gsd = nadir_gsd(altitude, width_px, hfov_deg, dzoom)
-    # error_bound_m: bound for a 1 px length, i.e. the 2 px edge plus the altitude term.
-    error_bound = gsd * (EDGE_PX + altitude_error_m / altitude)
+    # error_bound_m: bound for a 1 px length, i.e. two ends at EDGE_PX each plus the altitude term.
+    error_bound = gsd * (2 * EDGE_PX + altitude_error_m / altitude)
     row.update(status="ok", dzoom=dzoom, gsd_m=gsd, footprint_m=[gsd * width_px, gsd * height_px],
                scale=dict(grade="B", unit="m", calibration_id=CALIBRATION_ID, basis=BASIS,
                           error_bound_m=error_bound),
@@ -376,10 +377,10 @@ def measure_lane(items, row, altitude_error_m, image_size, manual=None, settings
     """Run lane.py on one reference frame and return its geometry in image pixels.
 
     The direction assumptions are applied by moving pixels into the lane.py frame and back, so lane.py
-    itself is unchanged. lane.error_m = road error + scale.error_bound_m + width_m * altitude_error_m / altitude_m.
-    The road error is lane.py's own term (edge localisation and width spread). The terms are summed
-    linearly, which is conservative because the edge localisation appears in more than one of them.
-    items: lane-class detections of the frame. row: the assessed frame, with gsd_m, altitude_m and scale.
+    itself is unchanged. The returned error_m is the worst-case road width error, each source once:
+    2 * EDGE_PX * GSD (both sides) + width_spread_m + width_m * altitude_error_m / altitude_m.
+    lane.py's own error_m is not used, because it combines the edge term with the spread by root sum of squares.
+    items: lane-class detections of the frame. row: the assessed frame, with gsd_m and altitude_m.
     Raises ValueError, ArithmeticError or GEOSException from lane.py on bad input.
     """
     settings = lane_settings() if settings is None else settings
@@ -392,5 +393,6 @@ def measure_lane(items, row, altitude_error_m, image_size, manual=None, settings
     geo = _image_frame(geo, matrix)
     if geo.width_m is None:
         return geo
+    edge_term = 2 * EDGE_PX * gsd_m
     altitude_term = geo.width_m * altitude_error_m / row["altitude_m"]
-    return replace(geo, error_m=geo.error_m + row["scale"]["error_bound_m"] + altitude_term)
+    return replace(geo, error_m=edge_term + geo.width_spread_m + altitude_term)

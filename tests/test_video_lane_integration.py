@@ -14,17 +14,18 @@ pytest.importorskip("qdrant_client", reason="jobs import the agent core")
 pytest.importorskip("av", reason="Install workbench/requirements-video.txt")
 
 from sections import Request
-from workbench.video import jobs, media
+from workbench.video import jobs, lane, media
 from workbench.video.gsd import nadir_gsd
 from workbench.video.projection import EXAMPLE_CALIBRATION, geometry
 from workbench.video.tracking import Candidates, is_lane
 
 LANE_LABELS = {"bike_lane", "lane_divider"}
-ASSUMED = dict(configurable=False, travel_direction="image_up", traffic="right_hand")
+ASSUMED = dict(configurable=True, travel_direction="travel_up", traffic="right_hand")
 SRT = "".join(f"{i}\n00:00:0{i - 1},000 --> 00:00:0{i},000\n[rel_alt: 30.0 m]\n\n"
               for i in range(1, 7)).encode("utf-8")
 MANUAL_A = [[300, 20], [300, 420]]
 MANUAL_B = [[367, 20], [367, 420]]
+REDRAW_B = [[340, 20], [340, 420]]  # a second, narrower right edge: 40 px
 
 
 def synthetic_detections():
@@ -85,7 +86,8 @@ def test_lane_path_end_to_end(mp4, synthetic_model):
         assert out["lane"]["divider_d_m"] == pytest.approx(0.0, abs=1e-9)
         reference = out["gsd"]["reference"]["frame"]
         gsd_m = out["gsd"]["frames"][reference]["gsd_m"]
-        expected = gsd_m * (2 + 1.0 / 30) + out["lane"]["width_m"] / 30
+        # Both edges at EDGE_PX, summed linearly. Zero width spread on this synthetic lane.
+        expected = 2 * lane.EDGE_PX * gsd_m + out["lane"]["width_m"] / 30
         assert out["lane"]["error_m"] == pytest.approx(expected, rel=1e-6)
         assert out["assumptions"] == dict(ASSUMED, motor_side="lane_divider")
 
@@ -99,7 +101,8 @@ def test_lane_path_end_to_end(mp4, synthetic_model):
 
         manual = store.action("lane", {"id": key, "frame": 0, "line_a_px": MANUAL_A,
                                        "line_b_px": MANUAL_B}, None)
-        assert manual == dict(lane="ok", assumptions=dict(ASSUMED, motor_side="image_left"))
+        assert manual["lane"]["status"] == "ok"
+        assert manual["assumptions"] == dict(ASSUMED, motor_side="image_left")
     finally:
         store.close()
 
@@ -148,10 +151,76 @@ def test_lane_endpoint_over_http_returns_lane_and_assumptions(mp4, synthetic_mod
             status, out = call("lane", {"id": info["id"], "frame": 0, "line_a_px": MANUAL_A,
                                         "line_b_px": MANUAL_B})
             assert status == 200
-            assert out == dict(lane="ok", assumptions=dict(ASSUMED, motor_side="image_left"))
+            assert out["lane"]["status"] == "ok"
+            assert out["assumptions"] == dict(ASSUMED, motor_side="image_left")
+            status, out = call("lane", {"id": info["id"], "clear": True})
+            assert status == 200 and out["lane"]["status"] == "ok" and out["lane"]["source"] == "model"
+            assert out["assumptions"] == dict(ASSUMED, motor_side="lane_divider")
+            status, out = call("lane", {"id": info["id"], "clear": True, "frame": 0})
+            assert status == 400 and out == {"error": "invalid_request"}
         finally:
             server.shutdown()
             thread.join()
+
+
+def test_manual_lane_can_be_redrawn_and_cleared_to_model_result(mp4, synthetic_model):
+    store = jobs.Jobs(demo=True)
+    try:
+        key = store.submit(source=BytesIO(mp4), size=len(mp4), rate=1, mode="preview", srt=SRT)["id"]
+        wait_complete(store, key)
+        model = store.action("result", {"id": key}, None)["lane"]
+        assert model["status"] == "ok" and model["source"] == "model"
+
+        first = store.action("lane", {"id": key, "frame": 0, "line_a_px": MANUAL_A,
+                                     "line_b_px": MANUAL_B}, None)
+        assert first["lane"]["status"] == "ok" and first["lane"]["source"] == "manual"
+        assert first["lane"]["width_m"] == pytest.approx(67 * nadir_gsd(30, 800), rel=1e-3)
+
+        # A second manual lane replaces the first one while the first is still ok.
+        redrawn = store.action("lane", {"id": key, "frame": 0, "line_a_px": MANUAL_A,
+                                        "line_b_px": REDRAW_B}, None)
+        assert redrawn["lane"]["status"] == "ok" and redrawn["lane"]["source"] == "manual"
+        assert redrawn["lane"]["width_m"] == pytest.approx(40 * nadir_gsd(30, 800), rel=1e-3)
+
+        cleared = store.action("lane", {"id": key, "clear": True}, None)
+        assert cleared["lane"] == model
+        assert cleared["assumptions"] == dict(ASSUMED, motor_side="lane_divider")
+        assert store.action("result", {"id": key}, None)["lane"] == model
+
+        for bad in ({"id": key, "clear": False}, {"id": key, "clear": True, "frame": 0}):
+            with pytest.raises(ValueError):
+                store.action("lane", bad, None)
+    finally:
+        store.close()
+
+
+def test_clear_without_model_lane_is_unavailable(mp4, monkeypatch):
+    real_inspect = media.inspect
+
+    class CrackOnly:
+        def predict(self, image):
+            return [item for item in synthetic_detections() if not is_lane(item)]
+
+    def inspect_without_lanes(stream, folder, detector, sample_rate, update, cancelled):
+        return real_inspect(stream, folder, CrackOnly(), sample_rate, update, cancelled)
+
+    monkeypatch.setattr(jobs, "inspect", inspect_without_lanes)
+    store = jobs.Jobs(demo=True)
+    try:
+        key = store.submit(source=BytesIO(mp4), size=len(mp4), rate=1, mode="preview", srt=SRT)["id"]
+        wait_complete(store, key)
+        model = store.action("result", {"id": key}, None)["lane"]
+        assert model["status"] == "unavailable" and model["reasons"] == ["lane_not_detected"]
+
+        manual = store.action("lane", {"id": key, "frame": 0, "line_a_px": MANUAL_A,
+                                       "line_b_px": MANUAL_B}, None)
+        assert manual["lane"]["status"] == "ok"
+        cleared = store.action("lane", {"id": key, "clear": True}, None)
+        assert cleared["lane"]["status"] == "unavailable" and cleared["lane"]["source"] == "model"
+        assert cleared["lane"]["reasons"] == ["lane_not_detected"]
+        assert cleared["assumptions"] == dict(ASSUMED, motor_side="image_left")
+    finally:
+        store.close()
 
 
 def test_lane_classes_never_get_a_track_or_candidate():

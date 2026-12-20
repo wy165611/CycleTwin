@@ -67,7 +67,7 @@ python workflow.py --demo > "$REPORT"
 
 - [workbench/web](../../workbench/web) 提供页面、导航、图形、统计、巡检和导出。页面与 Agent 位于同一源，沿用原有内容安全策略。
 - [workbench/api.py](../../workbench/api.py) 列出允许的静态资源和接口。[reports.py](../../workbench/reports.py) 复用仓库计算模块和服务器端只读授权。前端无需另写净宽或排序算法。
-- `POST /api/overview` 只接收已授权的 `dataset`。演示专用的 `POST /api/inspection` 仅接收空对象，`POST /api/priority` 接收空对象或包含三项非负权重的 `weights`。接口要求同源 JSON，主体不超过 8192 字节。
+- `POST /api/overview` 只接收已授权的 `dataset`。演示专用的 `POST /api/inspection` 仅接收空对象，`POST /api/priority` 接收空对象或包含三项非负权重的 `weights`。接口要求同源 JSON，主体不超过 8192 字节。`POST /api/priority/v0` 单独放宽：主体不超过 2 MiB，所有病害轮廓顶点合计不超过 2000（`MAX_TOTAL_VERTICES`），超过时返回 `hold`，原因为 `vertex_limit_exceeded`，不进入计算。其他路由仍为 8192 字节。
 - 浏览器可以并行请求静态文件，Agent 仍顺序处理会话写入。工作台与 Agent 独立运行时使用同一套环境和测试依赖。
 
 新增模块时，先在 `workbench/web/app.js` 的 `routes`、`navigation()` 和 `render()` 中接入路由、导航和视图。新增 ES 模块需加入 `workbench/api.py` 的静态资源表。可沿用 `ui.js` 的图标、空状态、转义与格式化方法。若希望从 Agent 返回新模块，也需更新 `agent/web/app.js` 中 `workbenchSelection()` 的允许列表。数据计算放在 Python 侧，并为缺失值和未授权输入添加回归用例。

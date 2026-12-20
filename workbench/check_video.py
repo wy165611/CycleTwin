@@ -116,9 +116,14 @@ def check(browser, url, width, data, folder):
     go("cycling")
     expect(loc("#content")).to_contain_text("不关联骑行样本")
     expect(loc(".metric-row")).to_have_count(0)
+    # A video job's priority route shows the V0 panel (app.js render), not the review summary.
     go("priority")
-    expect(loc("#content")).to_contain_text("已确认 1 条")
+    expect(loc("#priority-v0")).to_have_attribute("data-job", job)
     expect(loc("#weights")).to_have_count(0)
+    loc('#priority-v0 select[name="separation"]').select_option("non_physical_or_crossable")
+    loc('#priority-v0 button[type="submit"]').click()
+    expect(loc("#priority-v0-message")).to_have_text("计算完成。")
+    expect(loc("#priority-v0-output .v0-result")).to_be_visible()
     loc("#export").click()
     with page.expect_download() as event:
         loc("#json").click()

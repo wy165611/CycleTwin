@@ -121,17 +121,17 @@ def test_error_bound_uses_placeholder_until_altitude_error_is_measured():
     assert gsd.ALTITUDE_ERROR_DEFAULT_M == 1.0
     assert pending["altitude_error_m"] == 1.0
     assert pending["altitude_error_status"] == "待实测标定"
-    assert frame["scale"]["error_bound_m"] == pytest.approx(frame["gsd_m"] * (2 + 1.0 / 30))
+    assert frame["scale"]["error_bound_m"] == pytest.approx(frame["gsd_m"] * (2 * gsd.EDGE_PX + 1.0 / 30))
     assert frame["scale"]["calibration_id"] == "dji-flip-nadir-gsd-v0"
     assert frame["scale"]["basis"] == gsd.BASIS
     assert frame["detections"][0]["long_error_bound_m"] == pytest.approx(
-        frame["gsd_m"] * (2 + 100 * 1.0 / 30))
+        frame["gsd_m"] * (2 * gsd.EDGE_PX + 100 * 1.0 / 30))
     measured = assess(frames, SRT_LINES, 3840, 2160, altitude_error_m=0.5)
     scaled = measured["frames"][0]
     assert measured["altitude_error_status"] == "supplied"
-    assert scaled["scale"]["error_bound_m"] == pytest.approx(frame["gsd_m"] * (2 + 0.5 / 30))
+    assert scaled["scale"]["error_bound_m"] == pytest.approx(frame["gsd_m"] * (2 * gsd.EDGE_PX + 0.5 / 30))
     assert scaled["detections"][0]["long_error_bound_m"] == pytest.approx(
-        frame["gsd_m"] * (2 + 100 * 0.5 / 30))
+        frame["gsd_m"] * (2 * gsd.EDGE_PX + 100 * 0.5 / 30))
 
 
 def test_scale_dict_validates_against_contracts_scale():
@@ -232,16 +232,27 @@ def test_geometry_v0_ok_validates_as_request():
     assert request.distresses[0].scale.calibration_id == gsd.CALIBRATION_ID
     assert [item["id"] for item in out["gsd"]["reference"]["detections"]] == ["D1", "D2"]
     assert out["lane"]["status"] == "ok" and out["gsd"]["status"] == "ok"
-    assert out["assumptions"] == dict(configurable=False, travel_direction="image_up",
+    assert out["assumptions"] == dict(configurable=True, travel_direction="travel_up",
                                       traffic="right_hand", motor_side="lane_divider")
 
 
-def test_lane_error_is_scale_bound_plus_width_altitude_term():
+def test_lane_error_is_two_edges_plus_width_spread_plus_width_altitude_term():
     out = projection().geometry_v0(INFO, result_with(), measured())
     width, error = out["lane"]["width_m"], out["lane"]["error_m"]
-    scale_bound = nadir_gsd(30, 800) * (2 + 1.0 / 30)
-    assert error == pytest.approx(scale_bound + width * 1.0 / 30, rel=1e-6)
+    gsd_m = nadir_gsd(30, 800)
+    # Both edges at EDGE_PX each, summed linearly. The rectangular test lane has zero width spread.
+    # No scale bound term: its edge and altitude parts would repeat the two terms above.
+    assert error == pytest.approx(2 * gsd.EDGE_PX * gsd_m + width * 1.0 / 30, rel=1e-6)
     assert Request.model_validate(out["geometry_v0"]).road.scale.error_bound_m == pytest.approx(error)
+
+
+def test_lane_altitude_term_is_added_once():
+    row = assess([dict(time_s=0.5, detections=[])], SRT_LINES, 800, 450)["frames"][0]
+    items = [dict(label="bike_lane", contour=[[100, 0], [167, 0], [167, 400], [100, 400]])]
+    edges_only = gsd.measure_lane(items, row, 0.0, (800, 450))
+    with_altitude = gsd.measure_lane(items, row, 1.0, (800, 450))
+    assert edges_only.error_m == pytest.approx(2 * gsd.EDGE_PX * row["gsd_m"], rel=1e-6)
+    assert with_altitude.error_m - edges_only.error_m == pytest.approx(with_altitude.width_m / 30, rel=1e-6)
 
 
 def test_lane_hold_is_reported_with_its_reason():
@@ -268,7 +279,7 @@ def test_lane_exception_holds_instead_of_failing_the_job(monkeypatch):
     monkeypatch.setattr(lane, "from_detections", broken)
     out = projection().geometry_v0(INFO, result_with(), measured())
     assert out["geometry_v0"] == {"status": "hold", "reasons": ["lane_failed"]}
-    assert out["assumptions"]["configurable"] is False
+    assert out["assumptions"]["configurable"] is True
 
 
 def test_without_gsd_scale_the_scenario_holds():
