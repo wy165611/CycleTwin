@@ -1,0 +1,2517 @@
+{
+  "schema_version": "v0",
+  "source": "synthetic",
+  "candidates": [
+    {
+      "candidate_id": "synthetic-e3-wide-shallow",
+      "source": "synthetic",
+      "scenario_id": "synthetic-e3-reversal-a",
+      "road": {
+        "schema_version": "0.1",
+        "road_id": "syn-road-e3",
+        "frame_id": "syn-road-e3-frame",
+        "axes": "s_forward_d_to_curb",
+        "source": "synthetic",
+        "source_id": "syn-p1",
+        "scale": {
+          "grade": "B",
+          "unit": "m",
+          "calibration_id": "synthetic-calib",
+          "basis": "synthetic planar calibration fixture",
+          "error_bound_m": 0.04
+        },
+        "length": 10.0,
+        "width": 3.0
+      },
+      "road_width_measured": true,
+      "distresses": [
+        {
+          "schema_version": "0.1",
+          "road_id": "syn-road-e3",
+          "frame_id": "syn-road-e3-frame",
+          "axes": "s_forward_d_to_curb",
+          "source": "synthetic",
+          "source_id": "syn-p1",
+          "scale": {
+            "grade": "B",
+            "unit": "m",
+            "calibration_id": "synthetic-calib",
+            "basis": "synthetic planar calibration fixture",
+            "error_bound_m": 0.04
+          },
+          "distress_id": "d1",
+          "kind": "alligator_crack",
+          "contour": [
+            [
+              3.0,
+              1.0
+            ],
+            [
+              7.0,
+              1.0
+            ],
+            [
+              7.0,
+              2.0
+            ],
+            [
+              3.0,
+              2.0
+            ]
+          ]
+        }
+      ],
+      "station_m": 5.0,
+      "crossing_boundary": {
+        "has_crossable_boundary": true,
+        "boundary_type": "paint_line",
+        "boundary_description": "white solid lane marking between bike lane and outer motor lane"
+      },
+      "exposure": {
+        "separation": "non_physical_or_crossable",
+        "speed_samples_kmh": [
+          32,
+          34,
+          35,
+          36,
+          37,
+          38,
+          39,
+          40,
+          40,
+          41,
+          41,
+          42,
+          42,
+          43,
+          44,
+          44,
+          45,
+          45,
+          46,
+          48
+        ],
+        "vehicle_count": 90,
+        "duration_s": 900.0
+      },
+      "observations": [
+        {
+          "rider_pass_id": "p1-00",
+          "source": "synthetic",
+          "upstream_free": "yes",
+          "offset_m": 0.3,
+          "crossing": "no",
+          "response": "riding",
+          "upstream": {
+            "method": "frames",
+            "speeds_mps": [
+              5,
+              5,
+              5
+            ]
+          },
+          "min_speed_mps": 4.0
+        },
+        {
+          "rider_pass_id": "p1-01",
+          "source": "synthetic",
+          "upstream_free": "yes",
+          "offset_m": 0.3,
+          "crossing": "no",
+          "response": "riding",
+          "upstream": {
+            "method": "frames",
+            "speeds_mps": [
+              5,
+              5,
+              5
+            ]
+          },
+          "min_speed_mps": 4.0
+        },
+        {
+          "rider_pass_id": "p1-02",
+          "source": "synthetic",
+          "upstream_free": "yes",
+          "offset_m": 0.3,
+          "crossing": "no",
+          "response": "riding",
+          "upstream": {
+            "method": "frames",
+            "speeds_mps": [
+              5,
+              5,
+              5
+            ]
+          },
+          "min_speed_mps": 4.0
+        },
+        {
+          "rider_pass_id": "p1-03",
+          "source": "synthetic",
+          "upstream_free": "yes",
+          "offset_m": 0.3,
+          "crossing": "no",
+          "response": "riding",
+          "upstream": {
+            "method": "frames",
+            "speeds_mps": [
+              5,
+              5,
+              5
+            ]
+          },
+          "min_speed_mps": 4.0
+        },
+        {
+          "rider_pass_id": "p1-04",
+          "source": "synthetic",
+          "upstream_free": "yes",
+          "offset_m": 0.3,
+          "crossing": "no",
+          "response": "riding",
+          "upstream": {
+            "method": "frames",
+            "speeds_mps": [
+              5,
+              5,
+              5
+            ]
+          },
+          "min_speed_mps": 4.0
+        },
+        {
+          "rider_pass_id": "p1-05",
+          "source": "synthetic",
+          "upstream_free": "yes",
+          "offset_m": 0.3,
+          "crossing": "no",
+          "response": "riding",
+          "upstream": {
+            "method": "frames",
+            "speeds_mps": [
+              5,
+              5,
+              5
+            ]
+          },
+          "min_speed_mps": 4.0
+        },
+        {
+          "rider_pass_id": "p1-06",
+          "source": "synthetic",
+          "upstream_free": "yes",
+          "offset_m": 0.3,
+          "crossing": "no",
+          "response": "riding",
+          "upstream": {
+            "method": "frames",
+            "speeds_mps": [
+              5,
+              5,
+              5
+            ]
+          },
+          "min_speed_mps": 4.0
+        },
+        {
+          "rider_pass_id": "p1-07",
+          "source": "synthetic",
+          "upstream_free": "yes",
+          "offset_m": 0.3,
+          "crossing": "no",
+          "response": "riding",
+          "upstream": {
+            "method": "frames",
+            "speeds_mps": [
+              5,
+              5,
+              5
+            ]
+          },
+          "min_speed_mps": 4.0
+        },
+        {
+          "rider_pass_id": "p1-08",
+          "source": "synthetic",
+          "upstream_free": "yes",
+          "offset_m": 0.3,
+          "crossing": "no",
+          "response": "riding",
+          "upstream": {
+            "method": "frames",
+            "speeds_mps": [
+              5,
+              5,
+              5
+            ]
+          },
+          "min_speed_mps": 4.8
+        },
+        {
+          "rider_pass_id": "p1-09",
+          "source": "synthetic",
+          "upstream_free": "yes",
+          "offset_m": 0.3,
+          "crossing": "no",
+          "response": "riding",
+          "upstream": {
+            "method": "frames",
+            "speeds_mps": [
+              5,
+              5,
+              5
+            ]
+          },
+          "min_speed_mps": 4.8
+        },
+        {
+          "rider_pass_id": "p1-10",
+          "source": "synthetic",
+          "upstream_free": "yes",
+          "offset_m": 0.3,
+          "crossing": "no",
+          "response": "riding",
+          "upstream": {
+            "method": "frames",
+            "speeds_mps": [
+              5,
+              5,
+              5
+            ]
+          },
+          "min_speed_mps": 4.8
+        },
+        {
+          "rider_pass_id": "p1-11",
+          "source": "synthetic",
+          "upstream_free": "yes",
+          "offset_m": 0.3,
+          "crossing": "no",
+          "response": "riding",
+          "upstream": {
+            "method": "frames",
+            "speeds_mps": [
+              5,
+              5,
+              5
+            ]
+          },
+          "min_speed_mps": 4.8
+        },
+        {
+          "rider_pass_id": "p1-12",
+          "source": "synthetic",
+          "upstream_free": "yes",
+          "offset_m": 0.05,
+          "crossing": "no",
+          "response": "unknown",
+          "upstream": {
+            "method": "frames",
+            "speeds_mps": [
+              5,
+              5,
+              5
+            ]
+          },
+          "min_speed_mps": 4.8,
+          "note": "response unknown but speed shows no slowdown"
+        },
+        {
+          "rider_pass_id": "p1-13",
+          "source": "synthetic",
+          "upstream_free": "yes",
+          "offset_m": 0.05,
+          "crossing": "no",
+          "response": "unknown",
+          "upstream": {
+            "method": "frames",
+            "speeds_mps": [
+              5,
+              5,
+              5
+            ]
+          },
+          "min_speed_mps": 4.8,
+          "note": "response unknown but speed shows no slowdown"
+        },
+        {
+          "rider_pass_id": "p1-14",
+          "source": "synthetic",
+          "upstream_free": "yes",
+          "offset_m": 0.05,
+          "crossing": "no",
+          "response": "riding",
+          "upstream": {
+            "method": "frames",
+            "speeds_mps": [
+              5,
+              5,
+              5
+            ]
+          },
+          "min_speed_mps": 4.8
+        },
+        {
+          "rider_pass_id": "p1-15",
+          "source": "synthetic",
+          "upstream_free": "yes",
+          "offset_m": 0.05,
+          "crossing": "no",
+          "response": "riding",
+          "upstream": {
+            "method": "frames",
+            "speeds_mps": [
+              5,
+              5,
+              5
+            ]
+          },
+          "min_speed_mps": 4.8
+        },
+        {
+          "rider_pass_id": "p1-16",
+          "source": "synthetic",
+          "upstream_free": "yes",
+          "offset_m": 0.05,
+          "crossing": "no",
+          "response": "riding",
+          "upstream": {
+            "method": "frames",
+            "speeds_mps": [
+              5,
+              5,
+              5
+            ]
+          },
+          "min_speed_mps": 4.8
+        },
+        {
+          "rider_pass_id": "p1-17",
+          "source": "synthetic",
+          "upstream_free": "yes",
+          "offset_m": 0.05,
+          "crossing": "no",
+          "response": "riding",
+          "upstream": {
+            "method": "frames",
+            "speeds_mps": [
+              5,
+              5,
+              5
+            ]
+          },
+          "min_speed_mps": 4.8
+        },
+        {
+          "rider_pass_id": "p1-18",
+          "source": "synthetic",
+          "upstream_free": "yes",
+          "offset_m": 0.05,
+          "crossing": "no",
+          "response": "riding",
+          "upstream": {
+            "method": "frames",
+            "speeds_mps": [
+              5,
+              5,
+              5
+            ]
+          },
+          "min_speed_mps": 4.8
+        },
+        {
+          "rider_pass_id": "p1-19",
+          "source": "synthetic",
+          "upstream_free": "yes",
+          "offset_m": 0.05,
+          "crossing": "no",
+          "response": "riding",
+          "upstream": {
+            "method": "frames",
+            "speeds_mps": [
+              5,
+              5,
+              5
+            ]
+          },
+          "min_speed_mps": 4.8
+        },
+        {
+          "rider_pass_id": "p1-20",
+          "source": "synthetic",
+          "upstream_free": "yes",
+          "offset_m": 0.05,
+          "crossing": "no",
+          "response": "riding",
+          "upstream": {
+            "method": "frames",
+            "speeds_mps": [
+              5,
+              5,
+              5
+            ]
+          },
+          "min_speed_mps": 4.8
+        },
+        {
+          "rider_pass_id": "p1-21",
+          "source": "synthetic",
+          "upstream_free": "yes",
+          "offset_m": 0.05,
+          "crossing": "no",
+          "response": "riding",
+          "upstream": {
+            "method": "frames",
+            "speeds_mps": [
+              5,
+              5,
+              5
+            ]
+          },
+          "min_speed_mps": 4.8
+        },
+        {
+          "rider_pass_id": "p1-22",
+          "source": "synthetic",
+          "upstream_free": "yes",
+          "offset_m": 0.05,
+          "crossing": "no",
+          "response": "riding",
+          "upstream": {
+            "method": "frames",
+            "speeds_mps": [
+              5,
+              5,
+              5
+            ]
+          },
+          "min_speed_mps": 4.8
+        },
+        {
+          "rider_pass_id": "p1-23",
+          "source": "synthetic",
+          "upstream_free": "yes",
+          "offset_m": 0.05,
+          "crossing": "no",
+          "response": "riding",
+          "upstream": {
+            "method": "frames",
+            "speeds_mps": [
+              5,
+              5,
+              5
+            ]
+          },
+          "min_speed_mps": 4.8
+        },
+        {
+          "rider_pass_id": "p1-24",
+          "source": "synthetic",
+          "upstream_free": "yes",
+          "offset_m": 0.05,
+          "crossing": "no",
+          "response": "riding",
+          "upstream": {
+            "method": "frames",
+            "speeds_mps": [
+              5,
+              5,
+              5
+            ]
+          },
+          "min_speed_mps": 4.8
+        },
+        {
+          "rider_pass_id": "p1-25",
+          "source": "synthetic",
+          "upstream_free": "yes",
+          "offset_m": 0.05,
+          "crossing": "no",
+          "response": "riding",
+          "upstream": {
+            "method": "frames",
+            "speeds_mps": [
+              5,
+              5,
+              5
+            ]
+          },
+          "min_speed_mps": 4.8
+        },
+        {
+          "rider_pass_id": "p1-26",
+          "source": "synthetic",
+          "upstream_free": "yes",
+          "offset_m": 0.05,
+          "crossing": "no",
+          "response": "riding",
+          "upstream": {
+            "method": "frames",
+            "speeds_mps": [
+              5,
+              5,
+              5
+            ]
+          },
+          "min_speed_mps": 4.8
+        },
+        {
+          "rider_pass_id": "p1-27",
+          "source": "synthetic",
+          "upstream_free": "yes",
+          "offset_m": 0.05,
+          "crossing": "no",
+          "response": "riding",
+          "upstream": {
+            "method": "frames",
+            "speeds_mps": [
+              5,
+              5,
+              5
+            ]
+          },
+          "min_speed_mps": 4.8
+        },
+        {
+          "rider_pass_id": "p1-28",
+          "source": "synthetic",
+          "upstream_free": "yes",
+          "offset_m": 0.05,
+          "crossing": "no",
+          "response": "riding",
+          "upstream": {
+            "method": "frames",
+            "speeds_mps": [
+              5,
+              5,
+              5
+            ]
+          },
+          "min_speed_mps": 4.8
+        },
+        {
+          "rider_pass_id": "p1-29",
+          "source": "synthetic",
+          "upstream_free": "yes",
+          "offset_m": 0.05,
+          "crossing": "no",
+          "response": "riding",
+          "upstream": {
+            "method": "frames",
+            "speeds_mps": [
+              5,
+              5,
+              5
+            ]
+          },
+          "min_speed_mps": 4.8
+        },
+        {
+          "rider_pass_id": "p1-30",
+          "source": "synthetic",
+          "upstream_free": "yes",
+          "offset_m": 0.05,
+          "crossing": "no",
+          "response": "riding",
+          "upstream": {
+            "method": "frames",
+            "speeds_mps": [
+              5,
+              5,
+              5
+            ]
+          },
+          "min_speed_mps": 4.8
+        },
+        {
+          "rider_pass_id": "p1-31",
+          "source": "synthetic",
+          "upstream_free": "yes",
+          "offset_m": 0.05,
+          "crossing": "no",
+          "response": "riding",
+          "upstream": {
+            "method": "frames",
+            "speeds_mps": [
+              5,
+              5,
+              5
+            ]
+          },
+          "min_speed_mps": 4.8
+        },
+        {
+          "rider_pass_id": "p1-32",
+          "source": "synthetic",
+          "upstream_free": "yes",
+          "offset_m": 0.05,
+          "crossing": "no",
+          "response": "riding",
+          "upstream": {
+            "method": "frames",
+            "speeds_mps": [
+              5,
+              5,
+              5
+            ]
+          },
+          "min_speed_mps": 4.8
+        },
+        {
+          "rider_pass_id": "p1-33",
+          "source": "synthetic",
+          "upstream_free": "yes",
+          "offset_m": 0.05,
+          "crossing": "no",
+          "response": "riding",
+          "upstream": {
+            "method": "frames",
+            "speeds_mps": [
+              5,
+              5,
+              5
+            ]
+          },
+          "min_speed_mps": 4.8
+        },
+        {
+          "rider_pass_id": "p1-34",
+          "source": "synthetic",
+          "upstream_free": "yes",
+          "offset_m": 0.05,
+          "crossing": "no",
+          "response": "riding",
+          "upstream": {
+            "method": "frames",
+            "speeds_mps": [
+              5,
+              5,
+              5
+            ]
+          },
+          "min_speed_mps": 4.8
+        },
+        {
+          "rider_pass_id": "p1-35",
+          "source": "synthetic",
+          "upstream_free": "yes",
+          "offset_m": 0.05,
+          "crossing": "no",
+          "response": "riding",
+          "upstream": {
+            "method": "frames",
+            "speeds_mps": [
+              5,
+              5,
+              5
+            ]
+          },
+          "min_speed_mps": 4.8
+        },
+        {
+          "rider_pass_id": "p1-36",
+          "source": "synthetic",
+          "upstream_free": "yes",
+          "offset_m": 0.05,
+          "crossing": "no",
+          "response": "riding",
+          "upstream": {
+            "method": "frames",
+            "speeds_mps": [
+              5,
+              5,
+              5
+            ]
+          },
+          "min_speed_mps": 4.8
+        },
+        {
+          "rider_pass_id": "p1-37",
+          "source": "synthetic",
+          "upstream_free": "yes",
+          "offset_m": 0.05,
+          "crossing": "no",
+          "response": "riding",
+          "upstream": {
+            "method": "frames",
+            "speeds_mps": [
+              5,
+              5,
+              5
+            ]
+          },
+          "min_speed_mps": 4.8
+        },
+        {
+          "rider_pass_id": "p1-38",
+          "source": "synthetic",
+          "upstream_free": "yes",
+          "offset_m": 0.05,
+          "crossing": "no",
+          "response": "riding",
+          "upstream": {
+            "method": "frames",
+            "speeds_mps": [
+              5,
+              5,
+              5
+            ]
+          },
+          "min_speed_mps": 4.8
+        },
+        {
+          "rider_pass_id": "p1-39",
+          "source": "synthetic",
+          "upstream_free": "yes",
+          "offset_m": 0.05,
+          "crossing": "no",
+          "response": "riding",
+          "upstream": {
+            "method": "frames",
+            "speeds_mps": [
+              5,
+              5,
+              5
+            ]
+          },
+          "min_speed_mps": 4.8
+        }
+      ]
+    },
+    {
+      "candidate_id": "synthetic-e3-edge-pothole",
+      "source": "synthetic",
+      "scenario_id": "synthetic-e3-reversal-b",
+      "road": {
+        "schema_version": "0.1",
+        "road_id": "syn-road-e3",
+        "frame_id": "syn-road-e3-frame",
+        "axes": "s_forward_d_to_curb",
+        "source": "synthetic",
+        "source_id": "syn-p2",
+        "scale": {
+          "grade": "B",
+          "unit": "m",
+          "calibration_id": "synthetic-calib",
+          "basis": "synthetic planar calibration fixture",
+          "error_bound_m": 0.04
+        },
+        "length": 10.0,
+        "width": 3.0
+      },
+      "road_width_measured": true,
+      "distresses": [
+        {
+          "schema_version": "0.1",
+          "road_id": "syn-road-e3",
+          "frame_id": "syn-road-e3-frame",
+          "axes": "s_forward_d_to_curb",
+          "source": "synthetic",
+          "source_id": "syn-p2",
+          "scale": {
+            "grade": "B",
+            "unit": "m",
+            "calibration_id": "synthetic-calib",
+            "basis": "synthetic planar calibration fixture",
+            "error_bound_m": 0.04
+          },
+          "distress_id": "d2",
+          "kind": "pothole",
+          "depth_m": 0.055,
+          "depth_measurement_id": "syn-ruler-01",
+          "contour": [
+            [
+              4.0,
+              0.0
+            ],
+            [
+              6.0,
+              0.0
+            ],
+            [
+              6.0,
+              0.9
+            ],
+            [
+              4.0,
+              0.9
+            ]
+          ]
+        }
+      ],
+      "station_m": 5.0,
+      "crossing_boundary": {
+        "has_crossable_boundary": true,
+        "boundary_type": "paint_line",
+        "boundary_description": "white solid lane marking between bike lane and outer motor lane"
+      },
+      "exposure": {
+        "separation": "non_physical_or_crossable",
+        "speed_samples_kmh": [
+          32,
+          34,
+          35,
+          36,
+          37,
+          38,
+          39,
+          40,
+          40,
+          41,
+          41,
+          42,
+          42,
+          43,
+          44,
+          44,
+          45,
+          45,
+          46,
+          48
+        ],
+        "vehicle_count": 90,
+        "duration_s": 900.0
+      },
+      "observations": [
+        {
+          "rider_pass_id": "p2-00",
+          "source": "synthetic",
+          "upstream_free": "yes",
+          "offset_m": -0.45,
+          "crossing": "yes",
+          "response": "riding",
+          "upstream": {
+            "method": "frames",
+            "speeds_mps": [
+              5,
+              5,
+              5
+            ]
+          },
+          "min_speed_mps": 4.0,
+          "note": "crossed solid paint line"
+        },
+        {
+          "rider_pass_id": "p2-01",
+          "source": "synthetic",
+          "upstream_free": "yes",
+          "offset_m": -0.35,
+          "crossing": "no",
+          "response": "distress_stop",
+          "upstream": null,
+          "min_speed_mps": null
+        },
+        {
+          "rider_pass_id": "p2-02",
+          "source": "synthetic",
+          "upstream_free": "yes",
+          "offset_m": -0.3,
+          "crossing": "no",
+          "response": "riding",
+          "upstream": {
+            "method": "frames",
+            "speeds_mps": [
+              5,
+              5,
+              5
+            ]
+          },
+          "min_speed_mps": 4.0
+        },
+        {
+          "rider_pass_id": "p2-03",
+          "source": "synthetic",
+          "upstream_free": "yes",
+          "offset_m": -0.3,
+          "crossing": "no",
+          "response": "riding",
+          "upstream": {
+            "method": "frames",
+            "speeds_mps": [
+              5,
+              5,
+              5
+            ]
+          },
+          "min_speed_mps": 4.0
+        },
+        {
+          "rider_pass_id": "p2-04",
+          "source": "synthetic",
+          "upstream_free": "yes",
+          "offset_m": -0.3,
+          "crossing": "no",
+          "response": "riding",
+          "upstream": {
+            "method": "frames",
+            "speeds_mps": [
+              5,
+              5,
+              5
+            ]
+          },
+          "min_speed_mps": 4.0
+        },
+        {
+          "rider_pass_id": "p2-05",
+          "source": "synthetic",
+          "upstream_free": "yes",
+          "offset_m": -0.3,
+          "crossing": "no",
+          "response": "riding",
+          "upstream": {
+            "method": "frames",
+            "speeds_mps": [
+              5,
+              5,
+              5
+            ]
+          },
+          "min_speed_mps": 4.0
+        },
+        {
+          "rider_pass_id": "p2-06",
+          "source": "synthetic",
+          "upstream_free": "yes",
+          "offset_m": -0.3,
+          "crossing": "no",
+          "response": "riding",
+          "upstream": {
+            "method": "frames",
+            "speeds_mps": [
+              5,
+              5,
+              5
+            ]
+          },
+          "min_speed_mps": 4.0
+        },
+        {
+          "rider_pass_id": "p2-07",
+          "source": "synthetic",
+          "upstream_free": "yes",
+          "offset_m": -0.3,
+          "crossing": "no",
+          "response": "riding",
+          "upstream": {
+            "method": "frames",
+            "speeds_mps": [
+              5,
+              5,
+              5
+            ]
+          },
+          "min_speed_mps": 4.0
+        },
+        {
+          "rider_pass_id": "p2-08",
+          "source": "synthetic",
+          "upstream_free": "yes",
+          "offset_m": -0.3,
+          "crossing": "no",
+          "response": "riding",
+          "upstream": {
+            "method": "frames",
+            "speeds_mps": [
+              5,
+              5,
+              5
+            ]
+          },
+          "min_speed_mps": 4.8
+        },
+        {
+          "rider_pass_id": "p2-09",
+          "source": "synthetic",
+          "upstream_free": "yes",
+          "offset_m": -0.3,
+          "crossing": "no",
+          "response": "riding",
+          "upstream": {
+            "method": "frames",
+            "speeds_mps": [
+              5,
+              5,
+              5
+            ]
+          },
+          "min_speed_mps": 4.8
+        },
+        {
+          "rider_pass_id": "p2-10",
+          "source": "synthetic",
+          "upstream_free": "yes",
+          "offset_m": -0.3,
+          "crossing": "no",
+          "response": "riding",
+          "upstream": {
+            "method": "frames",
+            "speeds_mps": [
+              5,
+              5,
+              5
+            ]
+          },
+          "min_speed_mps": 4.8
+        },
+        {
+          "rider_pass_id": "p2-11",
+          "source": "synthetic",
+          "upstream_free": "yes",
+          "offset_m": -0.3,
+          "crossing": "no",
+          "response": "riding",
+          "upstream": {
+            "method": "frames",
+            "speeds_mps": [
+              5,
+              5,
+              5
+            ]
+          },
+          "min_speed_mps": 4.8
+        },
+        {
+          "rider_pass_id": "p2-12",
+          "source": "synthetic",
+          "upstream_free": "yes",
+          "offset_m": -0.3,
+          "crossing": "no",
+          "response": "riding",
+          "upstream": {
+            "method": "frames",
+            "speeds_mps": [
+              5,
+              5,
+              5
+            ]
+          },
+          "min_speed_mps": 4.8
+        },
+        {
+          "rider_pass_id": "p2-13",
+          "source": "synthetic",
+          "upstream_free": "yes",
+          "offset_m": -0.3,
+          "crossing": "no",
+          "response": "riding",
+          "upstream": {
+            "method": "frames",
+            "speeds_mps": [
+              5,
+              5,
+              5
+            ]
+          },
+          "min_speed_mps": 4.8
+        },
+        {
+          "rider_pass_id": "p2-14",
+          "source": "synthetic",
+          "upstream_free": "yes",
+          "offset_m": 0.0,
+          "crossing": "no",
+          "response": "riding",
+          "upstream": {
+            "method": "frames",
+            "speeds_mps": [
+              5,
+              5,
+              5
+            ]
+          },
+          "min_speed_mps": 4.8
+        },
+        {
+          "rider_pass_id": "p2-15",
+          "source": "synthetic",
+          "upstream_free": "yes",
+          "offset_m": 0.0,
+          "crossing": "no",
+          "response": "riding",
+          "upstream": {
+            "method": "frames",
+            "speeds_mps": [
+              5,
+              5,
+              5
+            ]
+          },
+          "min_speed_mps": 4.8
+        },
+        {
+          "rider_pass_id": "p2-16",
+          "source": "synthetic",
+          "upstream_free": "yes",
+          "offset_m": 0.0,
+          "crossing": "no",
+          "response": "riding",
+          "upstream": {
+            "method": "frames",
+            "speeds_mps": [
+              5,
+              5,
+              5
+            ]
+          },
+          "min_speed_mps": 4.8
+        },
+        {
+          "rider_pass_id": "p2-17",
+          "source": "synthetic",
+          "upstream_free": "yes",
+          "offset_m": 0.0,
+          "crossing": "no",
+          "response": "riding",
+          "upstream": {
+            "method": "frames",
+            "speeds_mps": [
+              5,
+              5,
+              5
+            ]
+          },
+          "min_speed_mps": 4.8
+        },
+        {
+          "rider_pass_id": "p2-18",
+          "source": "synthetic",
+          "upstream_free": "yes",
+          "offset_m": 0.0,
+          "crossing": "no",
+          "response": "riding",
+          "upstream": {
+            "method": "frames",
+            "speeds_mps": [
+              5,
+              5,
+              5
+            ]
+          },
+          "min_speed_mps": 4.8
+        },
+        {
+          "rider_pass_id": "p2-19",
+          "source": "synthetic",
+          "upstream_free": "yes",
+          "offset_m": 0.0,
+          "crossing": "no",
+          "response": "riding",
+          "upstream": {
+            "method": "frames",
+            "speeds_mps": [
+              5,
+              5,
+              5
+            ]
+          },
+          "min_speed_mps": 4.8
+        },
+        {
+          "rider_pass_id": "p2-20",
+          "source": "synthetic",
+          "upstream_free": "yes",
+          "offset_m": 0.0,
+          "crossing": "no",
+          "response": "riding",
+          "upstream": {
+            "method": "frames",
+            "speeds_mps": [
+              5,
+              5,
+              5
+            ]
+          },
+          "min_speed_mps": 4.8
+        },
+        {
+          "rider_pass_id": "p2-21",
+          "source": "synthetic",
+          "upstream_free": "yes",
+          "offset_m": 0.0,
+          "crossing": "no",
+          "response": "riding",
+          "upstream": {
+            "method": "frames",
+            "speeds_mps": [
+              5,
+              5,
+              5
+            ]
+          },
+          "min_speed_mps": 4.8
+        },
+        {
+          "rider_pass_id": "p2-22",
+          "source": "synthetic",
+          "upstream_free": "yes",
+          "offset_m": 0.0,
+          "crossing": "no",
+          "response": "riding",
+          "upstream": {
+            "method": "frames",
+            "speeds_mps": [
+              5,
+              5,
+              5
+            ]
+          },
+          "min_speed_mps": 4.8
+        },
+        {
+          "rider_pass_id": "p2-23",
+          "source": "synthetic",
+          "upstream_free": "yes",
+          "offset_m": 0.0,
+          "crossing": "no",
+          "response": "riding",
+          "upstream": {
+            "method": "frames",
+            "speeds_mps": [
+              5,
+              5,
+              5
+            ]
+          },
+          "min_speed_mps": 4.8
+        },
+        {
+          "rider_pass_id": "p2-24",
+          "source": "synthetic",
+          "upstream_free": "yes",
+          "offset_m": 0.0,
+          "crossing": "no",
+          "response": "riding",
+          "upstream": {
+            "method": "frames",
+            "speeds_mps": [
+              5,
+              5,
+              5
+            ]
+          },
+          "min_speed_mps": 4.8
+        },
+        {
+          "rider_pass_id": "p2-25",
+          "source": "synthetic",
+          "upstream_free": "yes",
+          "offset_m": 0.0,
+          "crossing": "no",
+          "response": "riding",
+          "upstream": {
+            "method": "frames",
+            "speeds_mps": [
+              5,
+              5,
+              5
+            ]
+          },
+          "min_speed_mps": 4.8
+        },
+        {
+          "rider_pass_id": "p2-26",
+          "source": "synthetic",
+          "upstream_free": "yes",
+          "offset_m": 0.0,
+          "crossing": "no",
+          "response": "riding",
+          "upstream": {
+            "method": "frames",
+            "speeds_mps": [
+              5,
+              5,
+              5
+            ]
+          },
+          "min_speed_mps": 4.8
+        },
+        {
+          "rider_pass_id": "p2-27",
+          "source": "synthetic",
+          "upstream_free": "yes",
+          "offset_m": 0.0,
+          "crossing": "no",
+          "response": "riding",
+          "upstream": {
+            "method": "frames",
+            "speeds_mps": [
+              5,
+              5,
+              5
+            ]
+          },
+          "min_speed_mps": 4.8
+        },
+        {
+          "rider_pass_id": "p2-28",
+          "source": "synthetic",
+          "upstream_free": "yes",
+          "offset_m": 0.0,
+          "crossing": "no",
+          "response": "riding",
+          "upstream": {
+            "method": "frames",
+            "speeds_mps": [
+              5,
+              5,
+              5
+            ]
+          },
+          "min_speed_mps": 4.8
+        },
+        {
+          "rider_pass_id": "p2-29",
+          "source": "synthetic",
+          "upstream_free": "yes",
+          "offset_m": 0.0,
+          "crossing": "no",
+          "response": "riding",
+          "upstream": {
+            "method": "frames",
+            "speeds_mps": [
+              5,
+              5,
+              5
+            ]
+          },
+          "min_speed_mps": 4.8
+        },
+        {
+          "rider_pass_id": "p2-30",
+          "source": "synthetic",
+          "upstream_free": "yes",
+          "offset_m": 0.0,
+          "crossing": "no",
+          "response": "riding",
+          "upstream": {
+            "method": "frames",
+            "speeds_mps": [
+              5,
+              5,
+              5
+            ]
+          },
+          "min_speed_mps": 4.8
+        },
+        {
+          "rider_pass_id": "p2-31",
+          "source": "synthetic",
+          "upstream_free": "yes",
+          "offset_m": 0.0,
+          "crossing": "no",
+          "response": "riding",
+          "upstream": {
+            "method": "frames",
+            "speeds_mps": [
+              5,
+              5,
+              5
+            ]
+          },
+          "min_speed_mps": 4.8
+        },
+        {
+          "rider_pass_id": "p2-32",
+          "source": "synthetic",
+          "upstream_free": "yes",
+          "offset_m": 0.0,
+          "crossing": "no",
+          "response": "riding",
+          "upstream": {
+            "method": "frames",
+            "speeds_mps": [
+              5,
+              5,
+              5
+            ]
+          },
+          "min_speed_mps": 4.8
+        },
+        {
+          "rider_pass_id": "p2-33",
+          "source": "synthetic",
+          "upstream_free": "yes",
+          "offset_m": 0.0,
+          "crossing": "no",
+          "response": "riding",
+          "upstream": {
+            "method": "frames",
+            "speeds_mps": [
+              5,
+              5,
+              5
+            ]
+          },
+          "min_speed_mps": 4.8
+        },
+        {
+          "rider_pass_id": "p2-34",
+          "source": "synthetic",
+          "upstream_free": "yes",
+          "offset_m": 0.0,
+          "crossing": "no",
+          "response": "riding",
+          "upstream": {
+            "method": "frames",
+            "speeds_mps": [
+              5,
+              5,
+              5
+            ]
+          },
+          "min_speed_mps": 4.8
+        },
+        {
+          "rider_pass_id": "p2-35",
+          "source": "synthetic",
+          "upstream_free": "yes",
+          "offset_m": 0.0,
+          "crossing": "no",
+          "response": "riding",
+          "upstream": {
+            "method": "frames",
+            "speeds_mps": [
+              5,
+              5,
+              5
+            ]
+          },
+          "min_speed_mps": 4.8
+        },
+        {
+          "rider_pass_id": "p2-36",
+          "source": "synthetic",
+          "upstream_free": "yes",
+          "offset_m": 0.0,
+          "crossing": "no",
+          "response": "riding",
+          "upstream": {
+            "method": "frames",
+            "speeds_mps": [
+              5,
+              5,
+              5
+            ]
+          },
+          "min_speed_mps": 4.8
+        },
+        {
+          "rider_pass_id": "p2-37",
+          "source": "synthetic",
+          "upstream_free": "yes",
+          "offset_m": 0.0,
+          "crossing": "no",
+          "response": "riding",
+          "upstream": {
+            "method": "frames",
+            "speeds_mps": [
+              5,
+              5,
+              5
+            ]
+          },
+          "min_speed_mps": 4.8
+        },
+        {
+          "rider_pass_id": "p2-38",
+          "source": "synthetic",
+          "upstream_free": "yes",
+          "offset_m": 0.0,
+          "crossing": "no",
+          "response": "riding",
+          "upstream": {
+            "method": "frames",
+            "speeds_mps": [
+              5,
+              5,
+              5
+            ]
+          },
+          "min_speed_mps": 4.8
+        },
+        {
+          "rider_pass_id": "p2-39",
+          "source": "synthetic",
+          "upstream_free": "yes",
+          "offset_m": 0.0,
+          "crossing": "no",
+          "response": "riding",
+          "upstream": {
+            "method": "frames",
+            "speeds_mps": [
+              5,
+              5,
+              5
+            ]
+          },
+          "min_speed_mps": 4.8
+        }
+      ]
+    },
+    {
+      "candidate_id": "synthetic-low-n-hold",
+      "source": "synthetic",
+      "scenario_id": "synthetic-low-n",
+      "road": {
+        "schema_version": "0.1",
+        "road_id": "syn-road-n",
+        "frame_id": "syn-road-n-frame",
+        "axes": "s_forward_d_to_curb",
+        "source": "synthetic",
+        "source_id": "syn-p3",
+        "scale": {
+          "grade": "B",
+          "unit": "m",
+          "calibration_id": "synthetic-calib",
+          "basis": "synthetic planar calibration fixture",
+          "error_bound_m": 0.04
+        },
+        "length": 6.0,
+        "width": 2.5
+      },
+      "road_width_measured": true,
+      "distresses": [
+        {
+          "schema_version": "0.1",
+          "road_id": "syn-road-n",
+          "frame_id": "syn-road-n-frame",
+          "axes": "s_forward_d_to_curb",
+          "source": "synthetic",
+          "source_id": "syn-p3",
+          "scale": {
+            "grade": "B",
+            "unit": "m",
+            "calibration_id": "synthetic-calib",
+            "basis": "synthetic planar calibration fixture",
+            "error_bound_m": 0.04
+          },
+          "distress_id": "d3",
+          "contour": [
+            [
+              2.0,
+              0.9
+            ],
+            [
+              4.0,
+              0.9
+            ],
+            [
+              4.0,
+              1.6
+            ],
+            [
+              2.0,
+              1.6
+            ]
+          ]
+        }
+      ],
+      "station_m": 3.0,
+      "crossing_boundary": {
+        "has_crossable_boundary": true,
+        "boundary_type": "paint_line",
+        "boundary_description": "solid white bike-lane edge line"
+      },
+      "exposure": {
+        "separation": "non_physical_or_crossable",
+        "speed_samples_kmh": [
+          32,
+          34,
+          35,
+          36,
+          37,
+          38,
+          39,
+          40,
+          40,
+          41,
+          41,
+          42,
+          42,
+          43,
+          44,
+          44,
+          45,
+          45,
+          46,
+          48
+        ],
+        "vehicle_count": 90,
+        "duration_s": 900.0
+      },
+      "observations": [
+        {
+          "rider_pass_id": "p3-00",
+          "source": "synthetic",
+          "upstream_free": "yes",
+          "offset_m": 0.0,
+          "crossing": "no",
+          "response": "riding",
+          "upstream": {
+            "method": "frames",
+            "speeds_mps": [
+              5,
+              5,
+              5
+            ]
+          },
+          "min_speed_mps": 4.8
+        },
+        {
+          "rider_pass_id": "p3-01",
+          "source": "synthetic",
+          "upstream_free": "yes",
+          "offset_m": 0.0,
+          "crossing": "no",
+          "response": "riding",
+          "upstream": {
+            "method": "frames",
+            "speeds_mps": [
+              5,
+              5,
+              5
+            ]
+          },
+          "min_speed_mps": 4.8
+        },
+        {
+          "rider_pass_id": "p3-02",
+          "source": "synthetic",
+          "upstream_free": "yes",
+          "offset_m": 0.0,
+          "crossing": "no",
+          "response": "riding",
+          "upstream": {
+            "method": "frames",
+            "speeds_mps": [
+              5,
+              5,
+              5
+            ]
+          },
+          "min_speed_mps": 4.8
+        },
+        {
+          "rider_pass_id": "p3-03",
+          "source": "synthetic",
+          "upstream_free": "yes",
+          "offset_m": 0.0,
+          "crossing": "no",
+          "response": "riding",
+          "upstream": {
+            "method": "frames",
+            "speeds_mps": [
+              5,
+              5,
+              5
+            ]
+          },
+          "min_speed_mps": 4.8
+        },
+        {
+          "rider_pass_id": "p3-04",
+          "source": "synthetic",
+          "upstream_free": "yes",
+          "offset_m": 0.0,
+          "crossing": "no",
+          "response": "riding",
+          "upstream": {
+            "method": "frames",
+            "speeds_mps": [
+              5,
+              5,
+              5
+            ]
+          },
+          "min_speed_mps": 4.8
+        },
+        {
+          "rider_pass_id": "p3-05",
+          "source": "synthetic",
+          "upstream_free": "yes",
+          "offset_m": 0.0,
+          "crossing": "no",
+          "response": "riding",
+          "upstream": {
+            "method": "frames",
+            "speeds_mps": [
+              5,
+              5,
+              5
+            ]
+          },
+          "min_speed_mps": 4.8
+        },
+        {
+          "rider_pass_id": "p3-06",
+          "source": "synthetic",
+          "upstream_free": "yes",
+          "offset_m": 0.0,
+          "crossing": "no",
+          "response": "riding",
+          "upstream": {
+            "method": "frames",
+            "speeds_mps": [
+              5,
+              5,
+              5
+            ]
+          },
+          "min_speed_mps": 4.8
+        },
+        {
+          "rider_pass_id": "p3-07",
+          "source": "synthetic",
+          "upstream_free": "yes",
+          "offset_m": 0.0,
+          "crossing": "no",
+          "response": "riding",
+          "upstream": {
+            "method": "frames",
+            "speeds_mps": [
+              5,
+              5,
+              5
+            ]
+          },
+          "min_speed_mps": 4.8
+        },
+        {
+          "rider_pass_id": "p3-08",
+          "source": "synthetic",
+          "upstream_free": "yes",
+          "offset_m": 0.0,
+          "crossing": "no",
+          "response": "riding",
+          "upstream": {
+            "method": "frames",
+            "speeds_mps": [
+              5,
+              5,
+              5
+            ]
+          },
+          "min_speed_mps": 4.8
+        },
+        {
+          "rider_pass_id": "p3-09",
+          "source": "synthetic",
+          "upstream_free": "yes",
+          "offset_m": 0.0,
+          "crossing": "no",
+          "response": "riding",
+          "upstream": {
+            "method": "frames",
+            "speeds_mps": [
+              5,
+              5,
+              5
+            ]
+          },
+          "min_speed_mps": 4.8
+        },
+        {
+          "rider_pass_id": "p3-10",
+          "source": "synthetic",
+          "upstream_free": "yes",
+          "offset_m": 0.0,
+          "crossing": "no",
+          "response": "riding",
+          "upstream": {
+            "method": "frames",
+            "speeds_mps": [
+              5,
+              5,
+              5
+            ]
+          },
+          "min_speed_mps": 4.8
+        },
+        {
+          "rider_pass_id": "p3-11",
+          "source": "synthetic",
+          "upstream_free": "yes",
+          "offset_m": 0.0,
+          "crossing": "no",
+          "response": "riding",
+          "upstream": {
+            "method": "frames",
+            "speeds_mps": [
+              5,
+              5,
+              5
+            ]
+          },
+          "min_speed_mps": 4.8
+        },
+        {
+          "rider_pass_id": "p3-12",
+          "source": "synthetic",
+          "upstream_free": "yes",
+          "offset_m": 0.0,
+          "crossing": "no",
+          "response": "riding",
+          "upstream": {
+            "method": "frames",
+            "speeds_mps": [
+              5,
+              5,
+              5
+            ]
+          },
+          "min_speed_mps": 4.8
+        },
+        {
+          "rider_pass_id": "p3-13",
+          "source": "synthetic",
+          "upstream_free": "yes",
+          "offset_m": 0.0,
+          "crossing": "no",
+          "response": "riding",
+          "upstream": {
+            "method": "frames",
+            "speeds_mps": [
+              5,
+              5,
+              5
+            ]
+          },
+          "min_speed_mps": 4.8
+        },
+        {
+          "rider_pass_id": "p3-14",
+          "source": "synthetic",
+          "upstream_free": "yes",
+          "offset_m": 0.0,
+          "crossing": "no",
+          "response": "riding",
+          "upstream": {
+            "method": "frames",
+            "speeds_mps": [
+              5,
+              5,
+              5
+            ]
+          },
+          "min_speed_mps": 4.8
+        }
+      ]
+    },
+    {
+      "candidate_id": "synthetic-borderline-geom-hold",
+      "source": "synthetic",
+      "scenario_id": "synthetic-borderline",
+      "road": {
+        "schema_version": "0.1",
+        "road_id": "syn-road-b",
+        "frame_id": "syn-road-b-frame",
+        "axes": "s_forward_d_to_curb",
+        "source": "synthetic",
+        "source_id": "syn-p4",
+        "scale": {
+          "grade": "B",
+          "unit": "m",
+          "calibration_id": "synthetic-calib-b",
+          "basis": "synthetic planar fixture",
+          "error_bound_m": 0.1
+        },
+        "length": 6.0,
+        "width": 2.5
+      },
+      "road_width_measured": true,
+      "distresses": [
+        {
+          "schema_version": "0.1",
+          "road_id": "syn-road-b",
+          "frame_id": "syn-road-b-frame",
+          "axes": "s_forward_d_to_curb",
+          "source": "synthetic",
+          "source_id": "syn-p4",
+          "scale": {
+            "grade": "B",
+            "unit": "m",
+            "calibration_id": "synthetic-calib-b",
+            "basis": "synthetic planar fixture",
+            "error_bound_m": 0.1
+          },
+          "distress_id": "d4",
+          "contour": [
+            [
+              2.0,
+              1.8
+            ],
+            [
+              4.0,
+              1.8
+            ],
+            [
+              4.0,
+              2.5
+            ],
+            [
+              2.0,
+              2.5
+            ]
+          ]
+        }
+      ],
+      "station_m": 3.0,
+      "crossing_boundary": {
+        "has_crossable_boundary": false,
+        "boundary_type": "none_hard_barrier",
+        "boundary_description": "continuous raised concrete curb separating bike track from motor traffic"
+      },
+      "exposure": {
+        "separation": "hard_physical"
+      },
+      "observations": [
+        {
+          "rider_pass_id": "p4-00",
+          "source": "synthetic",
+          "upstream_free": "yes",
+          "offset_m": 0.05,
+          "crossing": "not_applicable",
+          "response": "riding",
+          "upstream": {
+            "method": "frames",
+            "speeds_mps": [
+              5,
+              5,
+              5
+            ]
+          },
+          "min_speed_mps": 4.8
+        },
+        {
+          "rider_pass_id": "p4-01",
+          "source": "synthetic",
+          "upstream_free": "yes",
+          "offset_m": 0.05,
+          "crossing": "not_applicable",
+          "response": "riding",
+          "upstream": {
+            "method": "frames",
+            "speeds_mps": [
+              5,
+              5,
+              5
+            ]
+          },
+          "min_speed_mps": 4.8
+        },
+        {
+          "rider_pass_id": "p4-02",
+          "source": "synthetic",
+          "upstream_free": "yes",
+          "offset_m": 0.05,
+          "crossing": "not_applicable",
+          "response": "riding",
+          "upstream": {
+            "method": "frames",
+            "speeds_mps": [
+              5,
+              5,
+              5
+            ]
+          },
+          "min_speed_mps": 4.8
+        },
+        {
+          "rider_pass_id": "p4-03",
+          "source": "synthetic",
+          "upstream_free": "yes",
+          "offset_m": 0.05,
+          "crossing": "not_applicable",
+          "response": "riding",
+          "upstream": {
+            "method": "frames",
+            "speeds_mps": [
+              5,
+              5,
+              5
+            ]
+          },
+          "min_speed_mps": 4.8
+        },
+        {
+          "rider_pass_id": "p4-04",
+          "source": "synthetic",
+          "upstream_free": "yes",
+          "offset_m": 0.05,
+          "crossing": "not_applicable",
+          "response": "riding",
+          "upstream": {
+            "method": "frames",
+            "speeds_mps": [
+              5,
+              5,
+              5
+            ]
+          },
+          "min_speed_mps": 4.8
+        },
+        {
+          "rider_pass_id": "p4-05",
+          "source": "synthetic",
+          "upstream_free": "yes",
+          "offset_m": 0.05,
+          "crossing": "not_applicable",
+          "response": "riding",
+          "upstream": {
+            "method": "frames",
+            "speeds_mps": [
+              5,
+              5,
+              5
+            ]
+          },
+          "min_speed_mps": 4.8
+        },
+        {
+          "rider_pass_id": "p4-06",
+          "source": "synthetic",
+          "upstream_free": "yes",
+          "offset_m": 0.05,
+          "crossing": "not_applicable",
+          "response": "riding",
+          "upstream": {
+            "method": "frames",
+            "speeds_mps": [
+              5,
+              5,
+              5
+            ]
+          },
+          "min_speed_mps": 4.8
+        },
+        {
+          "rider_pass_id": "p4-07",
+          "source": "synthetic",
+          "upstream_free": "yes",
+          "offset_m": 0.05,
+          "crossing": "not_applicable",
+          "response": "riding",
+          "upstream": {
+            "method": "frames",
+            "speeds_mps": [
+              5,
+              5,
+              5
+            ]
+          },
+          "min_speed_mps": 4.8
+        },
+        {
+          "rider_pass_id": "p4-08",
+          "source": "synthetic",
+          "upstream_free": "yes",
+          "offset_m": 0.05,
+          "crossing": "not_applicable",
+          "response": "riding",
+          "upstream": {
+            "method": "frames",
+            "speeds_mps": [
+              5,
+              5,
+              5
+            ]
+          },
+          "min_speed_mps": 4.8
+        },
+        {
+          "rider_pass_id": "p4-09",
+          "source": "synthetic",
+          "upstream_free": "yes",
+          "offset_m": 0.05,
+          "crossing": "not_applicable",
+          "response": "riding",
+          "upstream": {
+            "method": "frames",
+            "speeds_mps": [
+              5,
+              5,
+              5
+            ]
+          },
+          "min_speed_mps": 4.8
+        },
+        {
+          "rider_pass_id": "p4-10",
+          "source": "synthetic",
+          "upstream_free": "yes",
+          "offset_m": 0.05,
+          "crossing": "not_applicable",
+          "response": "riding",
+          "upstream": {
+            "method": "frames",
+            "speeds_mps": [
+              5,
+              5,
+              5
+            ]
+          },
+          "min_speed_mps": 4.8
+        },
+        {
+          "rider_pass_id": "p4-11",
+          "source": "synthetic",
+          "upstream_free": "yes",
+          "offset_m": 0.05,
+          "crossing": "not_applicable",
+          "response": "riding",
+          "upstream": {
+            "method": "frames",
+            "speeds_mps": [
+              5,
+              5,
+              5
+            ]
+          },
+          "min_speed_mps": 4.8
+        },
+        {
+          "rider_pass_id": "p4-12",
+          "source": "synthetic",
+          "upstream_free": "yes",
+          "offset_m": 0.05,
+          "crossing": "not_applicable",
+          "response": "riding",
+          "upstream": {
+            "method": "frames",
+            "speeds_mps": [
+              5,
+              5,
+              5
+            ]
+          },
+          "min_speed_mps": 4.8
+        },
+        {
+          "rider_pass_id": "p4-13",
+          "source": "synthetic",
+          "upstream_free": "yes",
+          "offset_m": 0.05,
+          "crossing": "not_applicable",
+          "response": "riding",
+          "upstream": {
+            "method": "frames",
+            "speeds_mps": [
+              5,
+              5,
+              5
+            ]
+          },
+          "min_speed_mps": 4.8
+        },
+        {
+          "rider_pass_id": "p4-14",
+          "source": "synthetic",
+          "upstream_free": "yes",
+          "offset_m": 0.05,
+          "crossing": "not_applicable",
+          "response": "riding",
+          "upstream": {
+            "method": "frames",
+            "speeds_mps": [
+              5,
+              5,
+              5
+            ]
+          },
+          "min_speed_mps": 4.8
+        },
+        {
+          "rider_pass_id": "p4-15",
+          "source": "synthetic",
+          "upstream_free": "yes",
+          "offset_m": 0.05,
+          "crossing": "not_applicable",
+          "response": "riding",
+          "upstream": {
+            "method": "frames",
+            "speeds_mps": [
+              5,
+              5,
+              5
+            ]
+          },
+          "min_speed_mps": 4.8
+        },
+        {
+          "rider_pass_id": "p4-16",
+          "source": "synthetic",
+          "upstream_free": "yes",
+          "offset_m": 0.05,
+          "crossing": "not_applicable",
+          "response": "riding",
+          "upstream": {
+            "method": "frames",
+            "speeds_mps": [
+              5,
+              5,
+              5
+            ]
+          },
+          "min_speed_mps": 4.8
+        },
+        {
+          "rider_pass_id": "p4-17",
+          "source": "synthetic",
+          "upstream_free": "yes",
+          "offset_m": 0.05,
+          "crossing": "not_applicable",
+          "response": "riding",
+          "upstream": {
+            "method": "frames",
+            "speeds_mps": [
+              5,
+              5,
+              5
+            ]
+          },
+          "min_speed_mps": 4.8
+        },
+        {
+          "rider_pass_id": "p4-18",
+          "source": "synthetic",
+          "upstream_free": "yes",
+          "offset_m": 0.05,
+          "crossing": "not_applicable",
+          "response": "riding",
+          "upstream": {
+            "method": "frames",
+            "speeds_mps": [
+              5,
+              5,
+              5
+            ]
+          },
+          "min_speed_mps": 4.8
+        },
+        {
+          "rider_pass_id": "p4-19",
+          "source": "synthetic",
+          "upstream_free": "yes",
+          "offset_m": 0.05,
+          "crossing": "not_applicable",
+          "response": "riding",
+          "upstream": {
+            "method": "frames",
+            "speeds_mps": [
+              5,
+              5,
+              5
+            ]
+          },
+          "min_speed_mps": 4.8
+        },
+        {
+          "rider_pass_id": "p4-20",
+          "source": "synthetic",
+          "upstream_free": "yes",
+          "offset_m": 0.05,
+          "crossing": "not_applicable",
+          "response": "riding",
+          "upstream": {
+            "method": "frames",
+            "speeds_mps": [
+              5,
+              5,
+              5
+            ]
+          },
+          "min_speed_mps": 4.8
+        },
+        {
+          "rider_pass_id": "p4-21",
+          "source": "synthetic",
+          "upstream_free": "yes",
+          "offset_m": 0.05,
+          "crossing": "not_applicable",
+          "response": "riding",
+          "upstream": {
+            "method": "frames",
+            "speeds_mps": [
+              5,
+              5,
+              5
+            ]
+          },
+          "min_speed_mps": 4.8
+        },
+        {
+          "rider_pass_id": "p4-22",
+          "source": "synthetic",
+          "upstream_free": "yes",
+          "offset_m": 0.05,
+          "crossing": "not_applicable",
+          "response": "riding",
+          "upstream": {
+            "method": "frames",
+            "speeds_mps": [
+              5,
+              5,
+              5
+            ]
+          },
+          "min_speed_mps": 4.8
+        },
+        {
+          "rider_pass_id": "p4-23",
+          "source": "synthetic",
+          "upstream_free": "yes",
+          "offset_m": 0.05,
+          "crossing": "not_applicable",
+          "response": "riding",
+          "upstream": {
+            "method": "frames",
+            "speeds_mps": [
+              5,
+              5,
+              5
+            ]
+          },
+          "min_speed_mps": 4.8
+        },
+        {
+          "rider_pass_id": "p4-24",
+          "source": "synthetic",
+          "upstream_free": "yes",
+          "offset_m": 0.05,
+          "crossing": "not_applicable",
+          "response": "riding",
+          "upstream": {
+            "method": "frames",
+            "speeds_mps": [
+              5,
+              5,
+              5
+            ]
+          },
+          "min_speed_mps": 4.8
+        },
+        {
+          "rider_pass_id": "p4-25",
+          "source": "synthetic",
+          "upstream_free": "yes",
+          "offset_m": 0.05,
+          "crossing": "not_applicable",
+          "response": "riding",
+          "upstream": {
+            "method": "frames",
+            "speeds_mps": [
+              5,
+              5,
+              5
+            ]
+          },
+          "min_speed_mps": 4.8
+        },
+        {
+          "rider_pass_id": "p4-26",
+          "source": "synthetic",
+          "upstream_free": "yes",
+          "offset_m": 0.05,
+          "crossing": "not_applicable",
+          "response": "riding",
+          "upstream": {
+            "method": "frames",
+            "speeds_mps": [
+              5,
+              5,
+              5
+            ]
+          },
+          "min_speed_mps": 4.8
+        },
+        {
+          "rider_pass_id": "p4-27",
+          "source": "synthetic",
+          "upstream_free": "yes",
+          "offset_m": 0.05,
+          "crossing": "not_applicable",
+          "response": "riding",
+          "upstream": {
+            "method": "frames",
+            "speeds_mps": [
+              5,
+              5,
+              5
+            ]
+          },
+          "min_speed_mps": 4.8
+        },
+        {
+          "rider_pass_id": "p4-28",
+          "source": "synthetic",
+          "upstream_free": "yes",
+          "offset_m": 0.05,
+          "crossing": "not_applicable",
+          "response": "riding",
+          "upstream": {
+            "method": "frames",
+            "speeds_mps": [
+              5,
+              5,
+              5
+            ]
+          },
+          "min_speed_mps": 4.8
+        },
+        {
+          "rider_pass_id": "p4-29",
+          "source": "synthetic",
+          "upstream_free": "yes",
+          "offset_m": 0.05,
+          "crossing": "not_applicable",
+          "response": "riding",
+          "upstream": {
+            "method": "frames",
+            "speeds_mps": [
+              5,
+              5,
+              5
+            ]
+          },
+          "min_speed_mps": 4.8
+        },
+        {
+          "rider_pass_id": "p4-30",
+          "source": "synthetic",
+          "upstream_free": "yes",
+          "offset_m": 0.05,
+          "crossing": "not_applicable",
+          "response": "riding",
+          "upstream": {
+            "method": "frames",
+            "speeds_mps": [
+              5,
+              5,
+              5
+            ]
+          },
+          "min_speed_mps": 4.8
+        },
+        {
+          "rider_pass_id": "p4-31",
+          "source": "synthetic",
+          "upstream_free": "yes",
+          "offset_m": 0.05,
+          "crossing": "not_applicable",
+          "response": "riding",
+          "upstream": {
+            "method": "frames",
+            "speeds_mps": [
+              5,
+              5,
+              5
+            ]
+          },
+          "min_speed_mps": 4.8
+        }
+      ]
+    }
+  ]
+}
