@@ -1,3 +1,4 @@
+import {outlineMarkup, outlinePanel} from './outline.js';
 import {esc, icon, num, pct, title, link, note, empty, readPref} from './ui.js';
 import {roadPanel, sectionTable} from './road.js';
 import {cyclingPanel} from './analysis.js';
@@ -274,7 +275,7 @@ export function progressPanel(job, upload) {
 function configPanel(cfg, rate) {
   const name = modes[cfg.mode] || '暂不可用';
   const info = {
-    preview: cfg.example ? '演示模式不加载权重。上传仅抽帧，试跑合成视频可体验识别联动。' : '尚未接入病害模型。上传后可以按时间查看抽样帧。',
+    preview: cfg.example ? '演示模式不加载权重。上传仅抽帧，试跑合成视频可体验识别联动。' : '尚未接入病害模型。仍可上传视频，在抽样帧上单独勾画车道。',
     yolo: `置信度阈值 ${pct(cfg.confidence)}。首次识别时加载权重。`,
     remote: '由已配置的独立服务处理抽样帧。',
   };
@@ -286,9 +287,11 @@ function configPanel(cfg, rate) {
       <select id="sample-rate" class="video-select"><option value="1"${selected(rate,1)}>每秒 1 帧</option>
       <option value="2"${selected(rate,2)}>每秒 2 帧</option></select>
     </label>
+    <p class="muted">车道自动勾画：${cfg.lane_model === 'configured' ? '已配置，选帧后按需运行' : '未配置，仍可手动画线'}。</p>
     <details><summary>如何接入 best.pt</summary>
       <p>在工作台所在机器设置 CT_VIDEO_WEIGHTS 为可信权重的绝对路径，安装 YOLO 依赖后以本地资料模式启动。</p>
       <p>分开部署时，在推理机器加载权重，工作台只配置 CT_VIDEO_ENDPOINT 和 CT_VIDEO_TOKEN。接入步骤见项目的“视频巡检”说明。</p>
+    <p>车道分割权重单独设置 CT_LANE_WEIGHTS，不要填入病害模型栏。</p>
     </details>
   </aside>`;
 }
@@ -345,7 +348,7 @@ function laneMarkup(draft, factor) {
     return edge + ends;
   }).join('');
 }
-function overlay(video, frame, points, lanes = null) {
+function overlay(video, frame, points, lanes = null, outline = null) {
   const excluded = new Set(video.candidates.filter(t => t.review === 'dismissed').map(t => t.id));
   const factor = video.width / (matchMedia('(max-width: 550px)').matches ? 520 : 800);
   const hits = frame.detections.map(d => {
@@ -366,7 +369,7 @@ function overlay(video, frame, points, lanes = null) {
       <circle r="12" stroke="#122960" stroke-width="2" fill="#92ffde"/><text y="5" text-anchor="middle" fill="#122960" font-size="15">${i+1}</text></g>`).join('')}` : '';
   return `<svg id="frame-overlay" viewBox="0 0 ${video.width} ${video.height}" role="img" aria-label="${frame.detections.length} 个检测标记">
     <image href="/api/video/frame/${video.id}/${video.frames.indexOf(frame)}.jpg" width="${video.width}" height="${video.height}" preserveAspectRatio="none"/>
-    ${hits}${markers}${lanes ? laneMarkup(lanes, factor) : ''}</svg>`;
+    ${outlineMarkup(outline, frame, factor)}${hits}${markers}${lanes ? laneMarkup(lanes, factor) : ''}</svg>`;
 }
 
 function timeline(video, index) {
@@ -413,7 +416,7 @@ function hitList(v, frame, row) {
   </aside>`;
 }
 
-export function viewer(v, index, calibrating = null, gsd = null, laning = null) {
+export function viewer(v, index, calibrating = null, gsd = null, laning = null, outline = null, laneModel = null) {
   const frame = v.frames[index];
   return `<section class="panel video-viewer" id="video-viewer">
     <div class="frame-side">
@@ -421,10 +424,11 @@ export function viewer(v, index, calibrating = null, gsd = null, laning = null) 
         <h2>巡检影像 · ${stamp(frame.time_s)}</h2>
         <p class="muted">${v.width} × ${v.height} px · 原视频第 ${frame.index + 1} 帧</p>
       </div><span class="tag neutral">${index+1} / ${v.sampled} 帧</span></div>
-      <div class="frame-stage ${calibrating ? 'mapping' : ''}${laning ? ' laning' : ''}">${overlay(v, frame, calibrating?.points, laning)}</div>
+      <div class="frame-stage ${calibrating ? 'mapping' : ''}${laning ? ' laning' : ''}">${overlay(v, frame, calibrating?.points, laning, outline)}</div>
       ${timeline(v, index)}
     </div>
     ${calibrating ? calibrationForm(calibrating) : laning ? laneForm(laning) : hitList(v, frame, gsd?.frames?.[index])}
+  ${!calibrating && !laning && laneModel !== null ? outlinePanel(outline, frame, laneModel === 'configured', v.mode === 'example') : ''}
   </section>`;
 }
 
@@ -579,7 +583,7 @@ export function videoPage(state, route, view) {
     const node = scalePanel(v, {gsd, lane, scenario, assumptions, manual: route === 'inspection' && !view.lane});
     return node ? html(node) : '';
   };
-  if (route === 'inspection') return heading + viewer(v, view.frame, null, gsd, view.lane) + scale() + historyPanel(state.catalog, v.id);
+  if (route === 'inspection') return heading + viewer(v, view.frame, null, gsd, view.lane, view.outline, state.catalog?.lane_model) + scale() + historyPanel(state.catalog, v.id);
   if (route === 'distress') return heading + archive(v, view.page, view.query, gsd);
   if (route === 'cycling') return heading + observations(v, state.status) +
     (v.linked ? cyclingPanel(cycling, false, true) : '');

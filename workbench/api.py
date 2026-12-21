@@ -22,7 +22,7 @@ ASSETS = {
     "/workbench/video.css": (WEB / "video.css", "text/css"),
     "/favicon.ico": (WEB / "mark.svg", "image/svg+xml"),
     **{f"/workbench/{file}.js": (WEB / f"{file}.js", "text/javascript")
-       for file in ("app", "ui", "road", "analysis", "inspection", "report", "video", "video-controller")},
+       for file in ("app", "ui", "road", "analysis", "inspection", "report", "video", "video-controller", "outline")},
 }
 PRIORITY_V0 = "/api/priority/v0"
 ACTIONS = ("/api/overview", "/api/priority", "/api/inspection", PRIORITY_V0)

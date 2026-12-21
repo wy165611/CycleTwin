@@ -228,6 +228,12 @@ def geometry_v0(info, result, assessed, manual=None, settings=None):
                      detections=[item for item in row["detections"] if item["id"] not in excluded])
     gsd = _gsd_view(assessed, reference)
     items = frame.get("lane_detections", [])
+    # A reviewed per-frame outline overrides the legacy lane face, not an explicit
+    # manual calibration or a divider. Pending suggestions are not in the result.
+    if manual is None and (outline := frame.get("reviewed_outline")):
+        items = [d for d in items if d["label"] != "bike_lane"] + [
+            dict(label="bike_lane", contour=outline["points"])]
+        source = "reviewed_bike_lane"
     assumptions = lane_assumptions(items, manual, settings)
     try:
         geo = measure_lane(items, row, assessed["altitude_error_m"],

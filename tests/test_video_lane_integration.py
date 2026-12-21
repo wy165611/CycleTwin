@@ -243,3 +243,28 @@ def test_four_point_projection_skips_lane_classes():
     out = geometry(job, result, EXAMPLE_CALIBRATION.model_copy(update={"frame": 0}))
     assert out["status"] == "ok"
     assert len(out["distresses"]) == 1
+
+
+def test_only_confirmed_outline_changes_input_and_undo_restores_original(mp4, synthetic_model, monkeypatch):
+    store = jobs.Jobs(False)
+    try:
+        key = store.submit(BytesIO(mp4), len(mp4), rate=1, mode="preview", srt=SRT)["id"]
+        wait_complete(store, key)
+        def act(action, **data):
+            return store.action(action, {"id": key, **data}, None)
+        initial = act("result")
+        idx = initial["gsd"]["reference"]["frame"]
+        pts = [[380,20], [465,20], [465,420], [380,420]]
+        monkeypatch.setattr(store.lane_model, "propose", lambda b,size: ("c"*64,[dict(points=pts,confidence=.9)]))
+        draft = act("outline", frame=idx)
+        assert act("result")["lane"] == initial["lane"]
+        act("confirm-outline", frame=idx, token=draft["token"], choice=0, points=pts)
+        out = act("result")
+        assert out["lane"]["source"] == "reviewed_bike_lane"
+        assert out["lane"]["width_m"] == pytest.approx(85*nadir_gsd(30,800), rel=1e-3)
+        assert out["gsd"] == initial["gsd"]
+        assert out["video"]["candidates"] == initial["video"]["candidates"]
+        act("clear-outline", frame=idx)
+        assert act("result")["lane"] == initial["lane"]
+    finally:
+        store.close()

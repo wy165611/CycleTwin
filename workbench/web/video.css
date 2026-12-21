@@ -114,3 +114,8 @@
 .proxy-mark { display: inline-block; font-size: .75rem; padding: 1px 6px; margin-right: 4px; border-radius: 4px; background: #eef2f7; color: var(--body); }
 .frame-scale { margin-top: 12px; border-top: 1px solid var(--line); padding-top: 12px; }
 .frame-scale .pair-list { margin-top: 0; }
+
+/* The frame and detections stay side by side; review actions have their own full row. */
+.video-viewer > .outline-panel { grid-column: 1 / -1; border-top: 1px solid var(--line); border-left: none; }
+.outline-panel .point-fields { display: flex; gap: 12px; flex-wrap: wrap; }
+.outline-panel input { max-width: 8em; }

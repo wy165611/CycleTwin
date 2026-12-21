@@ -9,7 +9,7 @@ from .jobs import MAX_UPLOAD, SRT_LIMIT
 PREFIX = "/api/video/"
 FRAME = re.compile(r"/api/video/frame/(video-[a-f0-9]{24})/([0-9]{1,4})\.jpg")
 ACTIONS = {"list", "example", "upload", "status", "result", "cancel", "delete",
-           "review", "calibrate", "link", "lane"}
+           "review", "calibrate", "link", "lane", "outline", "confirm-outline", "clear-outline"}
 
 
 def serve_frame(handler):
@@ -109,7 +109,7 @@ def handle(handler, ctx):
                                  mode=headers.get("X-Video-Mode"), target=headers.get("X-Frame-Target"),
                                  srt=srt, tail=tail)
         else:
-            if not 0 < size <= 8192:
+            if not 0 < size <= (16384 if action == "confirm-outline" else 8192):
                 raise ValueError
             data = json.loads(handler.rfile.read(size), object_pairs_hook=unique_keys)
             if not isinstance(data, dict):

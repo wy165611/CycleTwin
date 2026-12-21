@@ -1,3 +1,4 @@
+import {chooseOutline, setVertex, outlineError} from './outline.js';
 import {$, readPref, savePref} from './ui.js';
 import {errorText, laneErrorText, terminal, uploadPanel, progressPanel, historyPanel, videoPage, viewer, addLanePoint, emptyLaneDraft, laneFields, laneGroups, lanePointFrom} from './video.js';
 
@@ -24,7 +25,7 @@ export function videoController({state, render, load, route, message, showDialog
     const v = current();
     if (view.id !== v?.id) {
       const saved = v ? Number(readPref('frame-' + v.id, '-1')) : -1;
-      Object.assign(view, {id:v?.id, page:0, query:'', mapping:null, lane:null,
+      Object.assign(view, {id:v?.id, page:0, query:'', mapping:null, lane:null, outline:null,
         frame: v?.frames[saved] ? saved : v?.calibration?.frame ?? v?.candidates[0]?.best ?? 0});
       draft.open = false;
     }
@@ -35,7 +36,7 @@ export function videoController({state, render, load, route, message, showDialog
 
   function panel(legacy) {
     if (route() !== 'sections') view.mapping = null;
-    if (route() !== 'inspection') view.lane = null;
+    if (route() !== 'inspection' || draft.open) { view.lane = null; view.outline = null; }
     if (route() !== 'inspection') return videoPage(state, route(), view);
     const cfg = state.catalog;
     if (!cfg) return '<section class="panel content-panel">视频服务未连接，请刷新后重试。</section>' + legacy;
@@ -216,12 +217,13 @@ export function videoController({state, render, load, route, message, showDialog
     const v = current();
     if (!v?.frames[value] || value === view.frame) return;
     view.frame = value;
+    view.outline = null;
     savePref('frame-'+v.id, String(value));
     if (view.mapping) view.mapping.points = [];
     if (view.lane) view.lane.lines = emptyLaneDraft().lines;
     // Preserve the active input while dragging, including its pointer capture.
     const next = document.createElement('template');
-    next.innerHTML = viewer(v, value, view.mapping, state.data?.gsd, view.lane);
+    next.innerHTML = viewer(v, value, view.mapping, state.data?.gsd, view.lane, null, state.catalog?.lane_model);
     const range = $('#frame-index');
     const newRange = next.content.querySelector('#frame-index');
     range.value = String(value);
@@ -229,6 +231,7 @@ export function videoController({state, render, load, route, message, showDialog
     for (const selector of ['.frame-side .road-heading','.frame-stage','.timeline-center svg','.video-viewer .video-settings']) {
       $(selector).replaceWith(next.content.querySelector(selector));
     }
+    if ($('.outline-panel') && next.content.querySelector('.outline-panel')) $('.outline-panel').replaceWith(next.content.querySelector('.outline-panel'));
     for (const b of content.querySelectorAll('[data-move]')) b.disabled = !v.frames[value + Number(b.dataset.move)];
   }
 
@@ -283,6 +286,23 @@ export function videoController({state, render, load, route, message, showDialog
     if (!$('#pick-video').disabled) pick(e.dataTransfer.files.length === 1 ? e.dataTransfer.files[0] : null);
   });
   content.addEventListener('change', ({target}) => {
+    const od = view.outline;
+    if (od?.state === 'draft') {
+      if (target.id === 'outline-choice') { chooseOutline(od, Number(target.value)); render(); }
+      if (target.id === 'outline-vertex') { od.vertex = Number(target.value); render(); }
+      if (['outline-x','outline-y'].includes(target.id)) {
+        if (!setVertex(od, $('#outline-x').valueAsNumber, $('#outline-y').valueAsNumber, current()))
+          od.notice = '坐标必须位于画面内。';
+        // Do not replace the focused form as a click is about to submit it.
+        const panel = $('.outline-panel');
+        panel.querySelector('[role=status]').textContent = od.notice;
+        $('#outline-x').value = od.points[od.vertex][0];
+        $('#outline-y').value = od.points[od.vertex][1];
+        const next = document.createElement('template');
+        next.innerHTML = viewer(current(), view.frame, null, state.data?.gsd, null, od, state.catalog?.lane_model);
+        $('.frame-stage').replaceWith(next.content.querySelector('.frame-stage'));
+      }
+    }
     if (target.closest('#lane-form')) syncLane();
     if (target.id === 'video-file' && target.files[0]) pick(target.files[0]);
     if (target.id === 'srt-file' && target.files[0]) pickSrt(target.files[0]);
@@ -339,11 +359,71 @@ export function videoController({state, render, load, route, message, showDialog
       length_m:Number(length_m),width_m:Number(width_m),error_m:Number(error_m)}});
   });
   content.addEventListener('click', async e => {
+    const od = view.outline;
+    if (od?.state === 'draft' && e.target.closest('#frame-overlay')) {
+      const vertex = e.target.closest('[data-vertex]');
+      if (vertex) od.vertex = Number(vertex.dataset.vertex);
+      else {
+        const p = new DOMPoint(e.clientX,e.clientY).matrixTransform($('#frame-overlay').getScreenCTM().inverse());
+        setVertex(od,p.x,p.y,current());
+      }
+      render();
+      return;
+    }
     if (e.target.closest('.mapping #frame-overlay')) return point(e);
     if (e.target.closest('.laning #frame-overlay')) return lanePoint(e);
     const b = e.target.closest('button');
     if (!b) return;
     const d = b.dataset;
+    if (b.id === 'auto-outline') {
+      const ticket = {state:'loading'}, id = current().id, frame = view.frame;
+      view.outline = ticket;
+      render();
+      try {
+        const result = await videoRequest('outline',{id,frame});
+        if (view.outline !== ticket || current()?.id !== id || view.frame !== frame) return;
+        if (result.candidates.length) {
+          Object.assign(ticket, {state:'draft', token:result.token, choices:result.candidates});
+          chooseOutline(ticket,0);
+        } else Object.assign(ticket,{state:'none',notice:'未检出有效车道轮廓，可手工画边线。'});
+      } catch (err) {
+        if (view.outline !== ticket) return;
+        Object.assign(ticket,{state:'none',notice:outlineError(err.message)});
+      }
+      render(); return;
+    }
+    if (b.id === 'outline-manual') { view.outline=null; view.lane=emptyLaneDraft(); render(); return; }
+    if (b.id === 'clear-outline') {
+      if (writing) return;
+      const id=current().id, frame=view.frame;
+      writing=true;
+      try { await videoRequest('clear-outline',{id,frame}); if(current()?.id===id){view.outline=null;await load(id,true);} }
+      catch (err) { message(outlineError(err.message)); }
+      finally { writing=false; }
+      return;
+    }
+    if (b.id === 'discard-outline') { view.outline=null; render(); return; }
+    if (od?.state === 'draft') {
+      if (b.id === 'add-vertex') {
+        const a=od.points[od.vertex], c=od.points[(od.vertex+1)%od.points.length];
+        od.points.splice(++od.vertex,0,a.map((v,i)=>+((v+c[i])/2).toFixed(2))); render(); return;
+      }
+      if (b.id === 'drop-vertex') { od.points.splice(od.vertex,1); od.vertex %= od.points.length; render(); return; }
+      if (b.id === 'confirm-outline') {
+        if (writing) return;
+        const id=current().id, frame=view.frame;
+        writing=true;
+        try {
+          await videoRequest('confirm-outline',{id,frame,token:od.token,choice:od.choice,points:od.points});
+          if (current()?.id !== id) return;
+          if (view.outline === od) view.outline=null;
+          await load(id,true);
+          message('已确认本帧车道轮廓。');
+        } catch (err) { if (view.outline===od) { od.notice=outlineError(err.message); render(); } }
+        finally { writing=false; }
+        return;
+      }
+    }
     if (b.id === 'pick-video') $('#video-file').click();
     if (b.id === 'pick-srt') $('#srt-file').click();
     if (b.id === 'clear-srt') { draft.srt = null; draft.error = ''; render(); }
@@ -378,6 +458,7 @@ export function videoController({state, render, load, route, message, showDialog
     }
     if (d.move) setFrame(view.frame + Number(d.move));
     if (d.frame) {
+      view.outline = null;
       view.frame = Number(d.frame);
       savePref('frame-'+view.id,d.frame);
       draft.open = false;
@@ -390,7 +471,7 @@ export function videoController({state, render, load, route, message, showDialog
       render();
     }
     if (b.id === 'cancel-map') { view.mapping = null; render(); }
-    if (b.id === 'start-lane') { view.lane = emptyLaneDraft(); render(); }
+    if (b.id === 'start-lane') { view.outline=null; view.lane = emptyLaneDraft(); render(); }
     if (b.id === 'cancel-lane') { view.lane = null; render(); }
     if (b.id === 'clear-lane') change('lane', {clear: true});
     if (b.id === 'reset-lane') { view.lane.lines = emptyLaneDraft().lines; render(); }

@@ -2,6 +2,7 @@
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field
 import hashlib
+from io import BytesIO
 from importlib.util import find_spec
 from math import isfinite
 from pathlib import Path
@@ -17,6 +18,7 @@ from .. import reports
 from .detectors import MarkerDetector, Settings, VideoError
 from .gateway import RemoteDetector
 from .worker import LocalDetector
+from .outlines import OutlineModel, checked_polygon
 from . import gsd
 from .media import example, inspect
 from .projection import Calibration, EXAMPLE_CALIBRATION, geometry, geometry_v0
@@ -93,6 +95,7 @@ class Job:
     srt: list | None = None
     assessed: dict | None = None
     manual: dict | None = None
+    outline_proposal: dict | None = None  # transient, never included in the published frame/result
     lane_settings: dict | None = None
     v0: dict | None = None
 
@@ -130,6 +133,7 @@ class Jobs:
     def __init__(self, demo):
         self.demo = demo
         self.settings = Settings.configured(demo)
+        self.lane_model = OutlineModel(demo)
         self.available = find_spec("av") is not None
         self.lock = RLock()
         self.pool = ThreadPoolExecutor(max_workers=1, thread_name_prefix="inspection")
@@ -145,12 +149,13 @@ class Jobs:
         self.pool.shutdown(wait=True)
         if self.detector is not None:
             self.detector.close()
+        self.lane_model.close()
         self.storage.cleanup()
 
     def catalog(self):
         with self.lock:
             cfg = self.settings
-            return dict(mode=cfg.mode if self.available else "missing_decoder",
+            return dict(lane_model=self.lane_model.status, mode=cfg.mode if self.available else "missing_decoder",
                         target=cfg.target, confidence=cfg.confidence if cfg.mode == "yolo" else None,
                         max_bytes=MAX_UPLOAD, max_jobs=MAX_JOBS, example=self.demo and self.available,
                         jobs=[j.info.copy() for j in reversed(self.jobs.values())])
@@ -308,6 +313,14 @@ class Jobs:
                 shutil.rmtree(job.folder, ignore_errors=True)
                 update(stage="cancelled" if job.stop.is_set() else "failed", error=error)
 
+    @staticmethod
+    def _reviewed_frame(job, idx, frame):
+        frames = job.result["frames"].copy()
+        frames[idx] = frame
+        result = dict(job.result, frames=frames)
+        v0 = geometry_v0(job.info, result, job.assessed, job.manual, job.lane_settings)
+        return result, v0
+
     def action(self, path, data, ctx):
         if path == "list" and not data:
             return self.catalog()
@@ -316,6 +329,20 @@ class Jobs:
         if "id" not in data:
             raise ValueError
         fields = set(data) - {"id"}
+        if path == "outline" and fields == {"frame"}:
+            index = data["frame"]
+            with self.lock:
+                job = self.get(data["id"], complete=True)
+                if type(index) is not int or not 0 <= index < len(job.result["frames"]):
+                    raise VideoError("invalid_outline")
+                # Copy preview bytes under the job lock; do not hold that lock for inference.
+                preview = BytesIO(self.frame(data["id"], index))
+                size = job.info["width"], job.info["height"]
+            sha, choices = self.lane_model.propose(preview, size)
+            proposal = dict(frame=index, token=secrets.token_hex(12), sha256=sha, candidates=choices)
+            with self.lock:
+                self.get(data["id"], complete=True).outline_proposal = proposal
+            return proposal
         with self.lock:
             job = self.get(data["id"])
             if path == "status" and not fields:
@@ -338,6 +365,32 @@ class Jobs:
                 job.linked = data["dataset"]
                 return dict(linked=job.linked)
             try:
+                if path == "confirm-outline" and fields == {"frame", "token", "choice", "points"}:
+                    prop, idx, choice = job.outline_proposal, data["frame"], data["choice"]
+                    if (prop is None or type(idx) is not int or prop["frame"] != idx
+                            or prop["token"] != data["token"] or type(choice) is not int
+                            or not 0 <= choice < len(prop["candidates"])):
+                        raise VideoError("stale_outline")
+                    size = job.info["width"], job.info["height"]
+                    pts, area = checked_polygon(data["points"], size)
+                    src = prop["candidates"][choice]
+                    outline = dict(points=pts, area_px2=area, fraction=area/(size[0]*size[1]),
+                                   sha256=prop["sha256"], confidence=src["confidence"],
+                                   edited=pts != src["points"], source="reviewed_bike_lane")
+                    frame = job.result["frames"][idx]
+                    result, v0 = self._reviewed_frame(job, idx, dict(frame, reviewed_outline=outline))
+                    job.result, job.v0, job.outline_proposal = result, v0, None
+                    return dict(frame=idx, reviewed_outline=outline)
+                if path == "clear-outline" and fields == {"frame"}:
+                    idx = data["frame"]
+                    if type(idx) is not int or not 0 <= idx < len(job.result["frames"]):
+                        raise VideoError("invalid_outline")
+                    frame = job.result["frames"][idx].copy()
+                    if frame.pop("reviewed_outline", None) is None:
+                        raise VideoError("stale_outline")
+                    result, v0 = self._reviewed_frame(job, idx, frame)
+                    job.result, job.v0, job.outline_proposal = result, v0, None
+                    return dict(frame=idx)
                 if path == "calibrate" and fields == {"calibration"}:
                     c = data["calibration"]
                     calibration = Calibration.model_validate(c) if c is not None else None
